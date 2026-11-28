@@ -8,7 +8,7 @@ Version 0.12.2, based on Devious Curses NG 0.9.0.
 
 0.12.1 handles a broken install where SLO Aroused NG's DLL is loaded next to the real OSL Aroused. If SLO reads 0 and OSL reads more, it falls back to OSL Aroused for the session and shows a one-time popup asking to fix the install. A proper SLO install with its dummy OSL plugin is not affected.
 
-0.12.2 stops Dwarven Cuirass masturbation from repeating when a scene fails to start, skips consequences while the player is in a scene or downed, guards the RTats call when the plugin is missing, and fixes the Unforgiving Devices set lookup typo.
+0.12.2 stops Dwarven Cuirass masturbation from repeating when a scene fails to start, skips consequences while the player is in a scene or downed, guards the RTats call when the plugin is missing, and fixes the Unforgiving Devices set lookup typo. It also respects Suspend on chest, door and body rolls (including the external bucket), adds `DCurses_EffectsApplied` notifications, uses the Ringmaker toggle for that quest, fixes Nudity-mark dialogue credit, and checks that a pet suit form exists before locking one. Those event and notification fixes are from bondfan.
 
 See [docs/ExternalEvents.md](docs/ExternalEvents.md) for the register and run events, the id rules, the optional `~takekeys` flag, and a Papyrus example.
 

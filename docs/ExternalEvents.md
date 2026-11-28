@@ -97,6 +97,4 @@ The Devious Curses MCM has an External Events page. It lists each registered dis
 
 ## Suspend
 
-The DCurses MCM suspension setting stops both built-in and external bucket rolls from player activation.
-
-`dhlp-Suspend` does not stop the roll. Built-in and external buckets both still run while it is set.
+The DCurses MCM Suspend toggle and the `dhlp-Suspend` / `dhlp-Resume` events set the same switch. While it is on, chest, door and body rolls stop, including the external event bucket. `dhlp-Resume` or turning the toggle off starts them again.

@@ -508,7 +508,7 @@ namespace DCURSES {
 
 
 		//Page Help
-		bool ModSuspended = false;				//Suspend Mod//Will pause all interactions of the mod. This can be enabled by other mods on mod event.																	
+		bool ModSuspended = false;				//Suspend Mod//Pauses the mod, including chest, door and body curse rolls. Other mods set the same switch with dhlp-Suspend and clear it with dhlp-Resume.																	
 		bool setAllDefaultSettings = false;		//Return to Default [WARNING]//If you exit the menu with this enabled all settings in the MCM will be reset to default.
 		//Column
 		
