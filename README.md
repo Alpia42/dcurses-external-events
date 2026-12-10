@@ -2,7 +2,7 @@
 
 A fork of [Devious Curses NG](https://www.loverslab.com/files/file/41083-devious-curses-ng/) by CyberCheese. Other mods can add their own weighted events to the chest, door and body roll. Devious Curses still decides whether anything fires, and a registered event only competes with the built-in weights. This fork also adds support for SLO Aroused NG and fixes several bugs from 0.9.0.
 
-Version 0.12.3, based on Devious Curses NG 0.9.0.
+Version 0.13.0, based on Devious Curses NG 0.9.0.
 
 0.12.0 adds support for Skyrim 1.7.99 and 1.7.104 and is still being tested. It keeps working on 1.5.97 and 1.6.x. On 1.7 you need SKSE 2.3.x and the 1.7 Address Library.
 
@@ -12,7 +12,7 @@ Version 0.12.3, based on Devious Curses NG 0.9.0.
 
 0.12.3 works with SlaveTats NG 0.9.4 and newer, whose plugin interface changed to version 2, and still works with older SlaveTats NG builds.
 
-Unreleased changes: two experimental options on the Misc page, both off by default. Silent Device Locking adds the player to the Devious Devices silent list (`zad_AlwaysSilent`) while events lock devices, so no equip prompt shows for each device; the player is taken off the list a few seconds after the last lock, once the container menus are closed, and again on load if a save was made in that window. Wait For Menu Close holds a curse rolled while looting until the container, loot, barter, gift, lockpicking or inventory menu is closed, then runs it shortly after; if no menu opens within about two seconds the event runs anyway. Plants skip this wait and fire on activation. Ore veins do not use it at all, whether the toggle is on or off: the ore event runs after the player has finished mining. An Abadon Level Gate (Events page, under Abadon Curse, default 0) keeps Abadon events from being picked while the player is below the set level; 0 turns it off. Mining Modifier (Main page, default 1.0) lets ore veins roll for a curse, once per vein, and Harvest Modifier (Main page, default 0.3) lets plants roll for a curse, once per plant, when the plant is activated; critters never roll.
+0.13.0 changes: two experimental options on the Misc page, both off by default. Silent Device Locking adds the player to the Devious Devices silent list (`zad_AlwaysSilent`) while events lock devices, so no equip prompt shows for each device; the player is taken off the list a few seconds after the last lock, once the container menus are closed, and again on load if a save was made in that window. Wait For Menu Close holds a curse rolled while looting until the container, loot, barter, gift, lockpicking or inventory menu is closed, then runs it shortly after; if no menu opens within about two seconds the event runs anyway. Plants skip this wait and fire on activation. Ore veins do not use it at all, whether the toggle is on or off: the ore event runs after the player has finished mining. An Abadon Level Gate (Events page, under Abadon Curse, default 0) keeps Abadon events from being picked while the player is below the set level; 0 turns it off. Mining Modifier (Main page, default 1.0) lets ore veins roll for a curse, once per vein, and Harvest Modifier (Main page, default 0.3) lets plants roll for a curse, once per plant, when the plant is activated; critters never roll.
 
 See [docs/ExternalEvents.md](docs/ExternalEvents.md) for the register and run events, the id rules, the optional `~takekeys` flag, and a Papyrus example.
 
