@@ -19,7 +19,7 @@ namespace DCURSES {
         SinceLastKey = 0;
         SinceLastEvent = 0;
         SinceLastSex = 0;
-        dummyDoNotUse01 = 0;
+        silentListAdded = 0;
         dummyDoNotUse02 = 0;
         dummyDoNotUse03 = 0;
         dummyDoNotUse04 = 0;

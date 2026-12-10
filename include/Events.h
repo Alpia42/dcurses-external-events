@@ -1,5 +1,8 @@
 #pragma once
 
+#include <functional>
+#include <string_view>
+
 namespace DCURSES {
     void GenerateRandomDevices(RE::TESObjectREFR* activatedObject);
 
@@ -41,6 +44,8 @@ namespace DCURSES {
         bool isLocked = false;
         bool isDragon = false;
         bool isMage = false;
+        bool isMine = false; // ore vein
+        bool isHarvest = false; // flora, or a tree with a produce item
         int lockLevel = 0;
         int goldValue = 0;
     };
@@ -50,6 +55,23 @@ namespace DCURSES {
     void PopulateContainer(RE::TESObjectREFR* activatedObject, ContainerData data);
 
     void CalculateEventChance(RE::TESObjectREFR* activatedObject);
+
+    // Holds one event until the container, loot, barter or inventory menu is closed. Returns false if one is already waiting.
+    bool HasPendingMenuEvent();
+
+    // Holds one ore event until the player has finished mining. Returns false if one is already waiting.
+    bool QueueEventUntilMiningEnds(std::function<void()> action);
+
+    bool HasPendingMiningEvent();
+
+    bool QueueEventUntilMenuClosed(std::function<void()> action);
+
+    void OnMenuClosedForPendingEvent(std::string_view menuName);
+
+    void ClearPendingMenuEvent();
+
+    bool IsOreVein(RE::TESObjectREFR* object);
+
 
     void EventsCheckModIntergations();
 }

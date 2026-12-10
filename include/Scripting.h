@@ -214,6 +214,9 @@ namespace DCURSES {
 
     bool IsModDisabled();
 
+    // Takes the player off zad_AlwaysSilent after a load if this mod left them on it.
+    void SilentLockOnLoad();
+
     void SetMCMSetting(std::string name, RE::BSScript::Variable& value, std::string modname, std::string scriptname);
 
     RE::BSTSmartPointer<RE::BSScript::Object> ContraptionsGetRefScript(RE::TESObjectREFR* furniture);

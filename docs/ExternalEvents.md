@@ -57,10 +57,12 @@ When the bucket is picked, it counts as the roll, even if no mod reacts. Devious
 ```papyrus
 Event OnDCRunExternal(String eventId, String containerName, Bool isBoss, Form akActor)
     ; eventId is "mycurse". With ~takekeys, the key loss roll has already happened.
-    ; containerName is the chest, door, body, or stone name, or "" for DCurses_DoEvent. akActor is the player.
+    ; containerName is the chest, door, body, ore vein, plant, or stone name, or "" for DCurses_DoEvent. akActor is the player.
     ; isBoss is true for a boss or dragon body.
 EndEvent
 ```
+
+When the player rolls a curse while looting and Wait For Menu Close is on (Misc page, default off, experimental), the run event is sent only after the container, loot, barter, gift, lockpicking or inventory menu is closed (about 0.5 s later), or after about 2 s if no menu opens. Rolls from plants are not held and fire on activation. Rolls from ore veins are held until the player has finished mining, whether the toggle is on or off. The same applies to events picked by that roll. `DCurses_DoEvent` sent by another mod is not held: it runs at once, so a mod that wants to avoid open menus should send it when no menu is open.
 
 `DCurses_EventTriggered` is also sent, as `Event OnDCTriggered(String eventName, String eventSource, Form akActor, String otherEventData)`. `eventName` is the id, `eventSource` is the container name, `akActor` is the player, and `otherEventData` is `External`.
 

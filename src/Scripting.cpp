@@ -6,7 +6,9 @@
 #include "apis/DDNG_API.h"
 #include "SexLabPPFunctions.h"
 #include "Settings.h"
+#include "Serializer.h"
 #include "Translation.h"
+#include "Utils.h"
 
 #include "Quest/QuestSettings.h"
 
@@ -544,13 +546,114 @@ namespace DCURSES {
             });
     }
 
+    namespace {
+        // Devious Devices skips its equip prompt for actors on zad_AlwaysSilent (DD NG: Integration.esm 0x08A209).
+        // The player is on that list only while this mod locks devices, and only if this mod added them.
+        struct SilentLockState {
+            int pending = 0;
+            uint32_t generation = 0;
+        };
+        SilentLockState silentLock;
+
+        constexpr int SILENT_REMOVE_DELAY_MS = 3000;
+        constexpr int SILENT_RECHECK_MS = 1000;
+        constexpr int SILENT_MAX_RECHECKS = 10;
+
+        RE::BGSListForm* GetSilentList() {
+            return StaticDataHolder::GetSingleton()->LookupForm<RE::BGSListForm>(0x08A209, "Devious Devices - Integration.esm");
+        }
+
+        void RemovePlayerFromSilentList() {
+            auto counters = Serialized::GetCounters();
+            if (counters->silentListAdded == 0) {
+                return;
+            }
+            counters->silentListAdded = 0;
+            auto list = GetSilentList();
+            auto player = RE::PlayerCharacter::GetSingleton();
+            if (!list || !player) {
+                return;
+            }
+            ScriptingManager manager;
+            RE::BSScript::IFunctionArguments* args = RE::MakeFunctionArguments<RE::TESForm*>(static_cast<RE::TESForm*>(player));
+            manager.RunIntent(ScriptIntent(list, RE::FormType::FormList, "FormList", "RemoveAddedForm", args));
+        }
+
+        // Waits for the queued equips to finish and for container menus to close; every wait is capped.
+        void ScheduleSilentRemoval(uint32_t generation, int recheck) {
+            int delay = recheck == 0 ? SILENT_REMOVE_DELAY_MS : SILENT_RECHECK_MS;
+            Util::ExecuteWithDelay(std::chrono::milliseconds(delay), [generation, recheck] {
+                if (generation != silentLock.generation || silentLock.pending > 0) {
+                    return;
+                }
+                auto ui = RE::UI::GetSingleton();
+                bool menuOpen = ui && (ui->IsMenuOpen(RE::ContainerMenu::MENU_NAME) || ui->IsMenuOpen(RE::InventoryMenu::MENU_NAME));
+                if (menuOpen && recheck < SILENT_MAX_RECHECKS) {
+                    ScheduleSilentRemoval(generation, recheck + 1);
+                    return;
+                }
+                RemovePlayerFromSilentList();
+            });
+        }
+
+        void SilentLockEnd() {
+            if (silentLock.pending > 0) {
+                silentLock.pending--;
+            }
+            if (silentLock.pending == 0) {
+                silentLock.generation++;
+                ScheduleSilentRemoval(silentLock.generation, 0);
+            }
+        }
+    }
+
+    void SilentLockOnLoad() {
+        silentLock = SilentLockState();
+        auto counters = Serialized::GetCounters();
+        if (counters->silentListAdded == 0) {
+            return;
+        }
+        auto list = GetSilentList();
+        auto player = RE::PlayerCharacter::GetSingleton();
+        if (list && player && list->HasForm(player)) {
+            log::info("Removing the player from the silent list left over from the last session.");
+            RemovePlayerFromSilentList();
+        }
+        else {
+            counters->silentListAdded = 0;
+        }
+    }
+
     void ScriptingManager::LockDevice(RE::Actor* akActor, RE::TESObjectARMO* deviceInventory, bool force) {
         if (akActor == nullptr || deviceInventory == nullptr) { return; }
+
+        // Only the player gets the equip prompt, so only the player needs the silent list.
+        bool silent = akActor->IsPlayerRef() && Settings::GetSingleton()->silentDeviceLocking;
+        if (silent) {
+            auto list = GetSilentList();
+            if (!list) {
+                silent = false;
+            }
+            else {
+                silentLock.pending++;
+                silentLock.generation++;
+                auto counters = Serialized::GetCounters();
+                if (counters->silentListAdded == 0 && !list->HasForm(akActor)) {
+                    counters->silentListAdded = 1;
+                    RE::BSScript::IFunctionArguments* addArgs = RE::MakeFunctionArguments<RE::TESForm*>(static_cast<RE::TESForm*>(akActor));
+                    RunIntent(ScriptIntent(list, RE::FormType::FormList, "FormList", "AddForm", addArgs));
+                }
+            }
+        }
 
         RE::TESForm* libs = StaticDataHolder::GetSingleton()->LookupForm(std::stoi("f624", 0, 16), "Devious Devices - Integration.esm");
         RE::BSScript::IFunctionArguments* args = RE::MakeFunctionArguments<RE::Actor*, RE::TESObjectARMO*, bool>(std::move(akActor), std::move(deviceInventory), std::move(force));
         auto intent = ScriptIntent(libs, RE::FormType::Quest, "zadLibs", "LockDevice", args);
         RunIntent(intent);
+
+        if (silent) {
+            RunOrdered([] { SilentLockEnd(); });
+        }
     }
 
     void ScriptingManager::UnlockDevice(RE::Actor* akActor, RE::TESObjectARMO* deviceInventory, RE::TESObjectARMO* deviceRendered, RE::BGSKeyword* zad_DeviousDevice, bool destroyDevice, bool genericonly) {

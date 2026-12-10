@@ -25,6 +25,7 @@ namespace DCURSES {
         log::trace("Attaching Event Sinks");
         ActivateEventSink::RegisterEvent();
         ContainerChangedEventSink::RegisterEvent();
+        MenuCloseEventSink::RegisterEvent();
         EquipEventSink::RegisterEvent();
         QuestStageEventSink::RegisterEvent();
         MGEFEventSink::RegisterEvent();
@@ -97,6 +98,20 @@ namespace DCURSES {
             return;
         }
         ScriptEventSource->PrependEventSink(&eventSink);
+    }
+    RE::BSEventNotifyControl MenuCloseEventSink::ProcessEvent(const RE::MenuOpenCloseEvent* menuEvent, RE::BSTEventSource<RE::MenuOpenCloseEvent>*) {
+        if (menuEvent && !menuEvent->opening && menuEvent->menuName.c_str()) {
+            OnMenuClosedForPendingEvent(menuEvent->menuName.c_str());
+        }
+        return RE::BSEventNotifyControl::kContinue;
+    }
+    void MenuCloseEventSink::RegisterEvent() {
+        static MenuCloseEventSink eventSink;
+        auto ui = RE::UI::GetSingleton();
+        if (!ui) {
+            return;
+        }
+        ui->AddEventSink<RE::MenuOpenCloseEvent>(&eventSink);
     }
     RE::BSEventNotifyControl ContainerChangedEventSink::ProcessEvent(const RE::TESContainerChangedEvent* containerEvent, RE::BSTEventSource<RE::TESContainerChangedEvent>*) {
         //auto source = RE::TESForm::LookupByID(containerEvent->oldContainer)->As<RE::TESObjectREFR>();

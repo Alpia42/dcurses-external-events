@@ -14,6 +14,12 @@ namespace DCURSES {
         static void RegisterEvent();
     };
 
+    class MenuCloseEventSink : public RE::BSTEventSink<RE::MenuOpenCloseEvent> {
+        virtual RE::BSEventNotifyControl ProcessEvent(const RE::MenuOpenCloseEvent* menuEvent, RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override;
+    public:
+        static void RegisterEvent();
+    };
+
     class ContainerChangedEventSink : public RE::BSTEventSink<RE::TESContainerChangedEvent> {
         virtual RE::BSEventNotifyControl ProcessEvent(const RE::TESContainerChangedEvent* containerEvent, RE::BSTEventSource<RE::TESContainerChangedEvent>*) override;
     public:

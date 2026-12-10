@@ -13,7 +13,7 @@ namespace DCURSES {
         int64_t SinceLastKey = 0;
         int64_t SinceLastEvent = 0;
         int64_t SinceLastSex = 0;
-        int64_t dummyDoNotUse01 = 0;
+        int64_t silentListAdded = 0; // 1 while the player was added to zad_AlwaysSilent by this mod
         int64_t dummyDoNotUse02 = 0;
         int64_t dummyDoNotUse03 = 0;
         int64_t dummyDoNotUse04 = 0;

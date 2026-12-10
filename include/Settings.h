@@ -47,6 +47,8 @@ namespace DCURSES {
 		float bossContainerModifier = 2.0f;		//Boss Chest Modifier//Modifier for boss chests.\nIs applied with the container modifier.//{1}x//(0,10,0.1)
 		float deadBodyModifier = 1.3f;			//Dead Body Modifier//Modifier for corpses.//{1}x//(0,10,0.1)
 		float pickpocketModifier = 1.3f;		//Pickpocket Modifier//Modifier for pickpocketing.//{1}x//(0,10,0.1)
+		float miningModifier = 1.0f;			//Mining Modifier//Modifier for mining ore veins.\nSet to 0 to disable.//{1}x//(0,10,0.1)
+		float harvestModifier = 0.3f;			//Harvest Modifier//Modifier for harvesting ingredients from plants and trees.\nSet to 0 to disable.//{1}x//(0,10,0.1)
 		float doorModifier = 1.0f;				//Door Modifier//Modifier for doors.//{1}x//(0,10,0.1)
 		bool onlyLockedDoors = true;			//Only Locked Doors//Only trigger events when the door is locked.
 		float lockedModifier = 2.0f;			//Locked Modifier//Modifier for locked doors and chests.\nThis will not apply if the lock requires a key or you already have the key to the lock.//{1}x//(0,10,0.1)
@@ -169,6 +171,7 @@ namespace DCURSES {
 		int eventSSMinRestraints = 6;			//Minimum Restraints//Minimum restraints that need to be equipped for a Simple Slavery auction to start.//{0}//(0,10,1)		?:? flag_SimpleSlavery
 		//Header Abadon Curse
 		int eventAbadonWeight = 5;				//Abadon Plug Weight//Chance to be equipped with an Abadon Plug. This will trigger exactly the same as the quest from UD.//{0}//(0,500,1)						?:? flag_UnforgivingDevices
+		int eventAbadonMinLevel = 0;			//Abadon Level Gate//Abadon events (plug and sets) only trigger when the player is at least this level.\nSet to 0 to disable the gate.//{0}//(0,100,1)						?:? flag_UnforgivingDevices
 		//Header Abadon Sets
 		int eventAbadonWarriorWeight = 10;		//Abadon Warrior Weight//Chance to be equipped with devices from the Abadon Warrior set.//{0}//(0,500,1)														?:? flag_UnforgivingDevices
 		int eventAbadonWarriorCount = 5;		//Abadon Warrior Count//Number of Warrior devices that will be equipped durring the event//{0}//(1,10,1)														?:? flag_UnforgivingDevices
@@ -338,6 +341,8 @@ namespace DCURSES {
 		//Flag flag_wearingOppDevice			//!WearingOppressiveDevice()
 		bool oppDeviceAntiCheat = true;			//Lock Oppressive Devices Menu//Lock the Oppressive Devices menu when wearing an oppressive device.		?:? flag_wearingOppDevice
 		bool generalDeviceAntiCheat = false;	//Lock Menus While Restrained//All menus will be disabled while you are wearing any devices.
+		bool silentDeviceLocking = false;		//Silent Device Locking//Experimental. Events add the player to the Devious Devices silent list while they lock devices, so the equip prompt does not show for each one.
+		bool waitForMenuClose = false;			//Wait For Menu Close//Experimental. A curse rolled while looting waits until the container, loot, barter or inventory menu is closed, then fires. If no menu opens it fires anyway. Plants fire on activation. Ore veins fire after mining ends. Turn this off to fire right away.
 		bool noMessageBoxes = false;			//Remove Message Boxes//No message boxes will be shown.
 		bool eventVisualEffects = true;			//Event Visual Effects//Will apply a visual effect to the player when an event happens.
 		bool surpriseMode = false;				//Surprise Mode//Will disable most message boxes when an event happens.\nYou need to figure out what changed!

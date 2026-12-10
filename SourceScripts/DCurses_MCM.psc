@@ -192,6 +192,8 @@ Int Property eventSSMinRestraints = 6 Auto
 Int eventSSMinRestraintsOID
 Int Property eventAbadonWeight = 5 Auto
 Int eventAbadonWeightOID
+Int Property eventAbadonMinLevel = 0 Auto
+Int eventAbadonMinLevelOID
 Int Property eventAbadonWarriorWeight = 10 Auto
 Int eventAbadonWarriorWeightOID
 Int Property eventAbadonWarriorCount = 5 Auto
@@ -334,6 +336,10 @@ Float Property deadBodyModifier = 1.3 Auto
 Int deadBodyModifierOID
 Float Property pickpocketModifier = 1.3 Auto
 Int pickpocketModifierOID
+Float Property miningModifier = 1.0 Auto
+Int miningModifierOID
+Float Property harvestModifier = 0.3 Auto
+Int harvestModifierOID
 Float Property doorModifier = 1.0 Auto
 Int doorModifierOID
 Float Property lockedModifier = 2.0 Auto
@@ -602,6 +608,10 @@ Bool Property oppDeviceAntiCheat = true Auto
 Int oppDeviceAntiCheatOID
 Bool Property generalDeviceAntiCheat = false Auto
 Int generalDeviceAntiCheatOID
+Bool Property silentDeviceLocking = false Auto
+Int silentDeviceLockingOID
+Bool Property waitForMenuClose = false Auto
+Int waitForMenuCloseOID
 Bool Property noMessageBoxes = false Auto
 Int noMessageBoxesOID
 Bool Property eventVisualEffects = true Auto
@@ -886,6 +896,8 @@ Event OnPageReset(string page)
 		bossContainerModifierOID = AddSliderOption("$DCURSES_bossContainerModifier", bossContainerModifier, "{1}x", 0)
 		deadBodyModifierOID = AddSliderOption("$DCURSES_deadBodyModifier", deadBodyModifier, "{1}x", 0)
 		pickpocketModifierOID = AddSliderOption("$DCURSES_pickpocketModifier", pickpocketModifier, "{1}x", 0)
+		miningModifierOID = AddSliderOption("$DCURSES_miningModifier", miningModifier, "{1}x", 0)
+		harvestModifierOID = AddSliderOption("$DCURSES_harvestModifier", harvestModifier, "{1}x", 0)
 		doorModifierOID = AddSliderOption("$DCURSES_doorModifier", doorModifier, "{1}x", 0)
 		onlyLockedDoorsOID = AddToggleOption("$DCURSES_onlyLockedDoors", onlyLockedDoors, 0)
 		lockedModifierOID = AddSliderOption("$DCURSES_lockedModifier", lockedModifier, "{1}x", 0)
@@ -1003,6 +1015,7 @@ Event OnPageReset(string page)
 		eventSSMinRestraintsOID = AddSliderOption("$DCURSES_eventSSMinRestraints", eventSSMinRestraints, "{0}", flag_SimpleSlavery)
 		AddHeaderOption("$DCURSES_HEADER_AbadonCurse")
 		eventAbadonWeightOID = AddSliderOption("$DCURSES_eventAbadonWeight", eventAbadonWeight, "{0}", flag_UnforgivingDevices)
+		eventAbadonMinLevelOID = AddSliderOption("$DCURSES_eventAbadonMinLevel", eventAbadonMinLevel, "{0}", flag_UnforgivingDevices)
 		AddHeaderOption("$DCURSES_HEADER_AbadonSets")
 		eventAbadonWarriorWeightOID = AddSliderOption("$DCURSES_eventAbadonWarriorWeight", eventAbadonWarriorWeight, "{0}", flag_UnforgivingDevices)
 		eventAbadonWarriorCountOID = AddSliderOption("$DCURSES_eventAbadonWarriorCount", eventAbadonWarriorCount, "{0}", flag_UnforgivingDevices)
@@ -1176,6 +1189,8 @@ Event OnPageReset(string page)
 		EndIf
 		oppDeviceAntiCheatOID = AddToggleOption("$DCURSES_oppDeviceAntiCheat", oppDeviceAntiCheat, flag_wearingOppDevice)
 		generalDeviceAntiCheatOID = AddToggleOption("$DCURSES_generalDeviceAntiCheat", generalDeviceAntiCheat, 0)
+		silentDeviceLockingOID = AddToggleOption("$DCURSES_silentDeviceLocking", silentDeviceLocking, 0)
+		waitForMenuCloseOID = AddToggleOption("$DCURSES_waitForMenuClose", waitForMenuClose, 0)
 		noMessageBoxesOID = AddToggleOption("$DCURSES_noMessageBoxes", noMessageBoxes, 0)
 		eventVisualEffectsOID = AddToggleOption("$DCURSES_eventVisualEffects", eventVisualEffects, 0)
 		surpriseModeOID = AddToggleOption("$DCURSES_surpriseMode", surpriseMode, 0)
@@ -1410,6 +1425,14 @@ Event OnOptionHighlight(int option)
 	Endif
 	If option == pickpocketModifierOID
 		SetInfoText("$DCURSES_DESCRIPTION_pickpocketModifier")
+		Return
+	Endif
+	If option == miningModifierOID
+		SetInfoText("$DCURSES_DESCRIPTION_miningModifier")
+		Return
+	Endif
+	If option == harvestModifierOID
+		SetInfoText("$DCURSES_DESCRIPTION_harvestModifier")
 		Return
 	Endif
 	If option == doorModifierOID
@@ -1778,6 +1801,10 @@ Event OnOptionHighlight(int option)
 	Endif
 	If option == eventAbadonWeightOID
 		SetInfoText("$DCURSES_DESCRIPTION_eventAbadonWeight")
+		Return
+	Endif
+	If option == eventAbadonMinLevelOID
+		SetInfoText("$DCURSES_DESCRIPTION_eventAbadonMinLevel")
 		Return
 	Endif
 	If option == eventAbadonWarriorWeightOID
@@ -2214,6 +2241,14 @@ Event OnOptionHighlight(int option)
 	Endif
 	If option == generalDeviceAntiCheatOID
 		SetInfoText("$DCURSES_DESCRIPTION_generalDeviceAntiCheat")
+		Return
+	Endif
+	If option == silentDeviceLockingOID
+		SetInfoText("$DCURSES_DESCRIPTION_silentDeviceLocking")
+		Return
+	Endif
+	If option == waitForMenuCloseOID
+		SetInfoText("$DCURSES_DESCRIPTION_waitForMenuClose")
 		Return
 	Endif
 	If option == noMessageBoxesOID
@@ -3070,6 +3105,16 @@ Event OnOptionDefault(int option)
 		SetToggleOptionValue(generalDeviceAntiCheatOID, false)
 		Return
 	Endif
+	If option == silentDeviceLockingOID
+		silentDeviceLocking = false
+		SetToggleOptionValue(silentDeviceLockingOID, false)
+		Return
+	Endif
+	If option == waitForMenuCloseOID
+		waitForMenuClose = false
+		SetToggleOptionValue(waitForMenuCloseOID, false)
+		Return
+	Endif
 	If option == noMessageBoxesOID
 		noMessageBoxes = false
 		SetToggleOptionValue(noMessageBoxesOID, false)
@@ -3785,6 +3830,11 @@ Event OnOptionDefault(int option)
 		SetSliderOptionValue(eventAbadonWeightOID, 5, "{0}")
 		Return
 	Endif
+	If option == eventAbadonMinLevelOID
+		eventAbadonMinLevel = 0
+		SetSliderOptionValue(eventAbadonMinLevelOID, 0, "{0}")
+		Return
+	Endif
 	If option == eventAbadonWarriorWeightOID
 		eventAbadonWarriorWeight = 10
 		SetSliderOptionValue(eventAbadonWarriorWeightOID, 10, "{0}")
@@ -4138,6 +4188,16 @@ Event OnOptionDefault(int option)
 	If option == pickpocketModifierOID
 		pickpocketModifier = 1.3
 		SetSliderOptionValue(pickpocketModifierOID, 1.3, "{1}x")
+		Return
+	Endif
+	If option == miningModifierOID
+		miningModifier = 1.0
+		SetSliderOptionValue(miningModifierOID, 1.0, "{1}x")
+		Return
+	Endif
+	If option == harvestModifierOID
+		harvestModifier = 0.3
+		SetSliderOptionValue(harvestModifierOID, 0.3, "{1}x")
 		Return
 	Endif
 	If option == doorModifierOID
@@ -4878,6 +4938,16 @@ Event OnOptionSelect(int option)
 	If option == generalDeviceAntiCheatOID
 		generalDeviceAntiCheat = !generalDeviceAntiCheat
 		SetToggleOptionValue(generalDeviceAntiCheatOID, generalDeviceAntiCheat)
+		Return
+	Endif
+	If option == silentDeviceLockingOID
+		silentDeviceLocking = !silentDeviceLocking
+		SetToggleOptionValue(silentDeviceLockingOID, silentDeviceLocking)
+		Return
+	Endif
+	If option == waitForMenuCloseOID
+		waitForMenuClose = !waitForMenuClose
+		SetToggleOptionValue(waitForMenuCloseOID, waitForMenuClose)
 		Return
 	Endif
 	If option == noMessageBoxesOID
@@ -5680,6 +5750,13 @@ Event OnOptionSliderOpen(int option)
 		SetSliderDialogInterval(1)
 		Return
 	Endif
+	If option == eventAbadonMinLevelOID
+		SetSliderDialogStartValue(eventAbadonMinLevel)
+		SetSliderDialogDefaultValue(0)
+		SetSliderDialogRange(0, 100)
+		SetSliderDialogInterval(1)
+		Return
+	Endif
 	If option == eventAbadonWarriorWeightOID
 		SetSliderDialogStartValue(eventAbadonWarriorWeight)
 		SetSliderDialogDefaultValue(10)
@@ -6173,6 +6250,20 @@ Event OnOptionSliderOpen(int option)
 	If option == pickpocketModifierOID
 		SetSliderDialogStartValue(pickpocketModifier)
 		SetSliderDialogDefaultValue(1.3)
+		SetSliderDialogRange(0, 10)
+		SetSliderDialogInterval(0.1)
+		Return
+	Endif
+	If option == miningModifierOID
+		SetSliderDialogStartValue(miningModifier)
+		SetSliderDialogDefaultValue(1.0)
+		SetSliderDialogRange(0, 10)
+		SetSliderDialogInterval(0.1)
+		Return
+	Endif
+	If option == harvestModifierOID
+		SetSliderDialogStartValue(harvestModifier)
+		SetSliderDialogDefaultValue(0.3)
 		SetSliderDialogRange(0, 10)
 		SetSliderDialogInterval(0.1)
 		Return
@@ -7091,6 +7182,12 @@ Event OnOptionSliderAccept(int option, float value)
 		
 		Return
 	Endif
+	If option == eventAbadonMinLevelOID
+		eventAbadonMinLevel = value as int
+		SetSliderOptionValue(option, value, "{0}")
+		
+		Return
+	Endif
 	If option == eventAbadonWarriorWeightOID
 		eventAbadonWarriorWeight = value as int
 		SetSliderOptionValue(option, value, "{0}")
@@ -7509,6 +7606,16 @@ Event OnOptionSliderAccept(int option, float value)
 	Endif
 	If option == pickpocketModifierOID
 		pickpocketModifier = value
+		SetSliderOptionValue(option, value, "{1}x")
+		Return
+	Endif
+	If option == miningModifierOID
+		miningModifier = value
+		SetSliderOptionValue(option, value, "{1}x")
+		Return
+	Endif
+	If option == harvestModifierOID
+		harvestModifier = value
 		SetSliderOptionValue(option, value, "{1}x")
 		Return
 	Endif

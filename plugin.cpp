@@ -351,6 +351,9 @@ SKSEPluginLoad(const SKSE::LoadInterface *skse) {
 
             StaticDataHolder::GetSingleton()->InvalidateCache();
 
+            SilentLockOnLoad();
+            ClearPendingMenuEvent();
+
             bool DDNG_loaded = DeviousDevicesAPI::LoadAPI();
 
             if (!DDNG_loaded) {

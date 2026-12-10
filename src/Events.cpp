@@ -601,6 +601,12 @@ namespace DCURSES {
         auto player = RE::PlayerCharacter::GetSingleton();
         auto settings = Settings::GetSingleton();
 
+        // Below the level gate the Abadon events get no weight, so the roll picks among the other events.
+        bool abadonGated = settings->eventAbadonMinLevel > 0 && static_cast<int>(player->GetLevel()) < settings->eventAbadonMinLevel;
+        if (abadonGated) {
+            log::trace("Abadon events gated: player level {} < {}", player->GetLevel(), settings->eventAbadonMinLevel);
+        }
+
         std::vector<std::pair<bool(*)(bool, std::string, RE::Actor*), double>> events;
 
         events.push_back({ [](bool, std::string contName, RE::Actor* player) {
@@ -681,7 +687,7 @@ namespace DCURSES {
                 return true;
             }
             return false;
-        }, settings->eventAbadonWeight });
+        }, abadonGated ? 0.0 : static_cast<double>(settings->eventAbadonWeight) });
 
         events.push_back({ [](bool, std::string contName, RE::Actor* player) {
             if (DoAbadonSetEvent(contName, player, AbadonEventType::Warrior)) {
@@ -692,7 +698,7 @@ namespace DCURSES {
                 return true;
             }
             return false;
-        }, settings->eventAbadonWarriorWeight });
+        }, abadonGated ? 0.0 : static_cast<double>(settings->eventAbadonWarriorWeight) });
 
         events.push_back({ [](bool, std::string contName, RE::Actor* player) {
             if (DoAbadonSetEvent(contName, player, AbadonEventType::Scout)) {
@@ -703,7 +709,7 @@ namespace DCURSES {
                 return true;
             }
             return false;
-        }, settings->eventAbadonScoutWeight });
+        }, abadonGated ? 0.0 : static_cast<double>(settings->eventAbadonScoutWeight) });
 
         events.push_back({ [](bool, std::string contName, RE::Actor* player) {
             if (DoAbadonSetEvent(contName, player, AbadonEventType::Witch)) {
@@ -714,7 +720,7 @@ namespace DCURSES {
                 return true;
             }
             return false;
-        }, settings->eventAbadonWitchWeight });
+        }, abadonGated ? 0.0 : static_cast<double>(settings->eventAbadonWitchWeight) });
 
         events.push_back({ [](bool isBoss, std::string contName, RE::Actor* player) {
             if (DoStandardEvent(player, isBoss, contName)) {
@@ -837,6 +843,24 @@ namespace DCURSES {
             for (auto const& [k, v] : inventory) {
                 if (k->GetGoldValue() > 0) {
                     data.goldValue += k->GetGoldValue() * v.first;
+                }
+            }
+        }
+
+        if (!actor && !activatedObject->HasContainer() && settings->miningModifier > 0.0f && IsOreVein(activatedObject)) {
+            data.isMine = true;
+        }
+
+        if (!actor && !data.isMine && settings->harvestModifier > 0.0f) {
+            // Flora counts as a plant; trees only when they have a produce item. Critters are activators and never match.
+            auto base = activatedObject->GetBaseObject();
+            if (base && base->Is(RE::FormType::Flora)) {
+                data.isHarvest = true;
+            }
+            else if (base && base->Is(RE::FormType::Tree)) {
+                auto tree = base->As<RE::TESObjectTREE>();
+                if (tree && tree->produceItem) {
+                    data.isHarvest = true;
                 }
             }
         }
@@ -1025,7 +1049,7 @@ namespace DCURSES {
         auto settings = Settings::GetSingleton();
         auto data = GetContainerData(activatedObject);
 
-        if (!(data.isDeadActor || data.isLeveled || data.isPickpocket || data.isTalking || data.isDoor)) {
+        if (!(data.isDeadActor || data.isLeveled || data.isPickpocket || data.isTalking || data.isDoor || data.isMine || data.isHarvest)) {
             return;
         }
 
@@ -1035,6 +1059,9 @@ namespace DCURSES {
 
         //log::trace("Worn items: {}", GetWornDeviceCount(GetPlayer()));
         if (IsObjectRefKnown(activatedObject->formID)) {
+            if (data.isHarvest) {
+                log::trace("Harvest skipped, plant already rolled: {}", activatedObject->GetName());
+            }
             if (settings->vanishingKeys && activatedObject != player && lastObject && activatedObject->formID != lastObject) {
                 log::trace("Removing keys from container.");
                 RemoveKeys(activatedObject);
@@ -1042,7 +1069,7 @@ namespace DCURSES {
             return;
         }
 
-        if (data.isDeadActor || data.isLeveled || data.isDoor) {
+        if (data.isDeadActor || data.isLeveled || data.isDoor || data.isMine || data.isHarvest) {
             SetObjectRefKnown(activatedObject->formID);
         }
         else if (data.isPickpocket) {
@@ -1122,6 +1149,14 @@ namespace DCURSES {
         else if (data.isPickpocket) {
             chance *= settings->pickpocketModifier;
             logMessage += fmt::format("(pickpocket {}) ", settings->pickpocketModifier);
+        }
+        else if (data.isMine) {
+            chance *= settings->miningModifier;
+            logMessage += fmt::format("(mining {}) ", settings->miningModifier);
+        }
+        else if (data.isHarvest) {
+            chance *= settings->harvestModifier;
+            logMessage += fmt::format("(harvest {}) ", settings->harvestModifier);
         }
         else {
             return;
@@ -1214,6 +1249,38 @@ namespace DCURSES {
                 return;
             }
 
+            // Plants fire on activation. If another event is already waiting, this roll is skipped so two events do not run at once.
+            if (data.isHarvest && ((settings->waitForMenuClose && HasPendingMenuEvent()) || HasPendingMiningEvent())) {
+                log::trace("Plant event skipped, another event is already waiting: {}", objectName);
+                return;
+            }
+
+            // Ore veins fire after mining ends, whether the toggle is on or off.
+            if (data.isMine) {
+                if ((settings->waitForMenuClose && HasPendingMenuEvent()) || HasPendingMiningEvent()) {
+                    log::trace("Ore event skipped, another event is already waiting: {}", objectName);
+                    return;
+                }
+                bool isBossEvent = data.isBoss || data.isDragon;
+                std::string queuedName = objectName;
+                QueueEventUntilMiningEnds([isBossEvent, queuedName] {
+                    DoEvent(isBossEvent, queuedName);
+                });
+                Serialized::GetCounters()->SinceLastEvent = 0;
+                return;
+            }
+
+            if (settings->waitForMenuClose && !data.isHarvest) {
+                bool isBossEvent = data.isBoss || data.isDragon;
+                std::string queuedName = objectName;
+                if (QueueEventUntilMenuClosed([isBossEvent, queuedName] {
+                        DoEvent(isBossEvent, queuedName);
+                    })) {
+                    Serialized::GetCounters()->SinceLastEvent = 0;
+                }
+                return;
+            }
+
             for (int i = 0; i < 6; i++) {
                 Util::ExecuteWithDelay(200ms * i, [] {
                     ScriptingManager().CloseContainerMenus();
@@ -1233,6 +1300,40 @@ namespace DCURSES {
                 return;
             }
 
+            // Plants fire on activation. If another event is already waiting, this roll is skipped so two events do not run at once.
+            if (data.isHarvest && ((settings->waitForMenuClose && HasPendingMenuEvent()) || HasPendingMiningEvent())) {
+                log::trace("Plant event skipped, another event is already waiting: {}", objectName);
+                return;
+            }
+
+            // Ore veins fire after mining ends, whether the toggle is on or off.
+            if (data.isMine) {
+                if ((settings->waitForMenuClose && HasPendingMenuEvent()) || HasPendingMiningEvent()) {
+                    log::trace("Ore event skipped, another event is already waiting: {}", objectName);
+                    return;
+                }
+                bool isBossEvent = data.isBoss || data.isDragon;
+                std::string queuedName = objectName;
+                QueueEventUntilMiningEnds([isBossEvent, queuedName] {
+                    DoStandardEvent(RE::PlayerCharacter::GetSingleton(), isBossEvent, "");
+                    PlayerMessage(Translator(Translation::MarkBondageCurse, queuedName), Settings::GetSingleton()->surpriseMode);
+                });
+                Serialized::GetCounters()->SinceLastEvent = 0;
+                return;
+            }
+
+            if (settings->waitForMenuClose && !data.isHarvest) {
+                bool isBossEvent = data.isBoss || data.isDragon;
+                std::string queuedName = objectName;
+                if (QueueEventUntilMenuClosed([isBossEvent, queuedName] {
+                        DoStandardEvent(RE::PlayerCharacter::GetSingleton(), isBossEvent, "");
+                        PlayerMessage(Translator(Translation::MarkBondageCurse, queuedName), Settings::GetSingleton()->surpriseMode);
+                    })) {
+                    Serialized::GetCounters()->SinceLastEvent = 0;
+                }
+                return;
+            }
+
             for (int i = 0; i < 6; i++) {
                 Util::ExecuteWithDelay(200ms * i, [] {
                     ScriptingManager().CloseContainerMenus();
@@ -1242,9 +1343,266 @@ namespace DCURSES {
             PlayerMessage(Translator(Translation::MarkBondageCurse, objectName), settings->surpriseMode);
             Serialized::GetCounters()->SinceLastEvent = 0;
         }
-        else {
+        else if (!data.isHarvest) {
+            // A miss on a plant does not advance the event scaling counter, since harvests are frequent.
             Serialized::GetCounters()->SinceLastEvent++;
         }
+    }
+
+    namespace {
+        constexpr int MENU_OPEN_WINDOW_MS = 2000;
+        constexpr int MENU_CLOSE_DELAY_MS = 500;
+        constexpr int PENDING_EXPIRE_MS = 10 * 60 * 1000;
+
+        // One event waits at a time. State is only touched on the game thread.
+        struct PendingMenuEvent {
+            bool active = false;
+            uint32_t generation = 0;
+            std::chrono::steady_clock::time_point queuedAt;
+            std::function<void()> action;
+        };
+        PendingMenuEvent pendingMenuEvent;
+
+        constexpr std::string_view BLOCKING_MENUS[] = {
+            RE::ContainerMenu::MENU_NAME, RE::InventoryMenu::MENU_NAME, RE::BarterMenu::MENU_NAME,
+            RE::GiftMenu::MENU_NAME, RE::LockpickingMenu::MENU_NAME, "LootMenu"
+        };
+
+        bool IsBlockingMenuName(std::string_view name) {
+            for (auto menu : BLOCKING_MENUS) {
+                if (menu == name) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        bool IsBlockingMenuOpen() {
+            auto ui = RE::UI::GetSingleton();
+            if (!ui) {
+                return false;
+            }
+            for (auto menu : BLOCKING_MENUS) {
+                if (ui->IsMenuOpen(menu)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        void FirePendingMenuEvent(uint32_t generation) {
+            if (!pendingMenuEvent.active || pendingMenuEvent.generation != generation) {
+                return;
+            }
+            if (IsBlockingMenuOpen()) {
+                log::trace("Queued event keeps waiting, a menu is still open.");
+                return;
+            }
+            auto action = std::move(pendingMenuEvent.action);
+            pendingMenuEvent.action = nullptr;
+            pendingMenuEvent.active = false;
+            log::info("Running queued event.");
+            if (action) {
+                action();
+            }
+        }
+
+        void SchedulePendingFire(uint32_t generation, int delayMs) {
+            Util::ExecuteWithDelay(std::chrono::milliseconds(delayMs), [generation] {
+                FirePendingMenuEvent(generation);
+            });
+        }
+    }
+
+    bool HasPendingMenuEvent() {
+        return pendingMenuEvent.active;
+    }
+
+    bool QueueEventUntilMenuClosed(std::function<void()> action) {
+        if (pendingMenuEvent.active) {
+            log::trace("Event ignored, another event is already waiting for a menu to close.");
+            return false;
+        }
+        pendingMenuEvent.active = true;
+        pendingMenuEvent.generation++;
+        pendingMenuEvent.queuedAt = std::chrono::steady_clock::now();
+        pendingMenuEvent.action = std::move(action);
+        uint32_t generation = pendingMenuEvent.generation;
+        log::info("Event queued until the menu is closed.");
+
+        // Fires after the window if no menu is open by then (doors, talking, plants).
+        SchedulePendingFire(generation, MENU_OPEN_WINDOW_MS);
+
+        // Safety bound: a queued event is dropped if it is still waiting after this long.
+        Util::ExecuteWithDelay(std::chrono::milliseconds(PENDING_EXPIRE_MS), [generation] {
+            if (pendingMenuEvent.active && pendingMenuEvent.generation == generation) {
+                log::warn("Queued event dropped after waiting too long.");
+                pendingMenuEvent.active = false;
+                pendingMenuEvent.action = nullptr;
+            }
+        });
+        return true;
+    }
+
+    void OnMenuClosedForPendingEvent(std::string_view menuName) {
+        if (!pendingMenuEvent.active || !IsBlockingMenuName(menuName)) {
+            return;
+        }
+        auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - pendingMenuEvent.queuedAt).count();
+        int delay = static_cast<int>(std::max<long long>(MENU_CLOSE_DELAY_MS, MENU_OPEN_WINDOW_MS - elapsed));
+        log::trace("Menu {} closed, queued event fires in {} ms if no menu is open.", menuName, delay);
+        SchedulePendingFire(pendingMenuEvent.generation, delay);
+    }
+
+    namespace {
+        constexpr int MINING_START_WINDOW_MS = 2000;
+        constexpr int MINING_POLL_MS = 250;
+        constexpr int MINING_SETTLE_MS = 750;
+        constexpr int MINING_TIMEOUT_MS = 60000;
+
+        // One ore event waits at a time. State is only touched on the game thread.
+        struct PendingMiningEvent {
+            bool active = false;
+            bool sawMining = false;
+            uint32_t generation = 0;
+            std::chrono::steady_clock::time_point queuedAt;
+            std::function<void()> action;
+        };
+        PendingMiningEvent pendingMiningEvent;
+
+        // Mining puts the player in the ore vein's furniture, which sets the sit state.
+        bool IsPlayerMining() {
+            auto player = RE::PlayerCharacter::GetSingleton();
+            if (!player) {
+                return false;
+            }
+            auto state = player->AsActorState();
+            if (state && state->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal) {
+                return true;
+            }
+            return player->GetOccupiedFurniture().get() != nullptr;
+        }
+
+        void RunPendingMiningEvent() {
+            auto action = std::move(pendingMiningEvent.action);
+            pendingMiningEvent.action = nullptr;
+            pendingMiningEvent.active = false;
+            log::info("Running ore event after mining.");
+            if (action) {
+                action();
+            }
+        }
+
+        void PollMiningEvent(uint32_t generation);
+
+        void ScheduleMiningPoll(uint32_t generation, int delayMs) {
+            Util::ExecuteWithDelay(std::chrono::milliseconds(delayMs), [generation] {
+                PollMiningEvent(generation);
+            });
+        }
+
+        void PollMiningEvent(uint32_t generation) {
+            if (!pendingMiningEvent.active || pendingMiningEvent.generation != generation) {
+                return;
+            }
+            auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - pendingMiningEvent.queuedAt).count();
+            bool mining = IsPlayerMining();
+
+            if (mining) {
+                if (!pendingMiningEvent.sawMining) {
+                    pendingMiningEvent.sawMining = true;
+                    log::trace("Mining started, ore event waits until it ends.");
+                }
+                if (elapsed >= MINING_TIMEOUT_MS) {
+                    log::warn("Ore event dropped, mining did not end in time.");
+                    pendingMiningEvent.active = false;
+                    pendingMiningEvent.action = nullptr;
+                    return;
+                }
+                ScheduleMiningPoll(generation, MINING_POLL_MS);
+                return;
+            }
+
+            if (pendingMiningEvent.sawMining) {
+                // Settle after the player stands up. If mining starts again, keep waiting.
+                log::trace("Mining ended, ore event fires in {} ms.", MINING_SETTLE_MS);
+                Util::ExecuteWithDelay(std::chrono::milliseconds(MINING_SETTLE_MS), [generation] {
+                    if (!pendingMiningEvent.active || pendingMiningEvent.generation != generation) {
+                        return;
+                    }
+                    if (IsPlayerMining()) {
+                        ScheduleMiningPoll(generation, MINING_POLL_MS);
+                        return;
+                    }
+                    RunPendingMiningEvent();
+                });
+                return;
+            }
+
+            if (elapsed >= MINING_START_WINDOW_MS) {
+                log::trace("Mining did not start, running ore event.");
+                RunPendingMiningEvent();
+                return;
+            }
+            ScheduleMiningPoll(generation, MINING_POLL_MS);
+        }
+    }
+
+    void ClearPendingMenuEvent() {
+        if (pendingMenuEvent.active) {
+            log::info("Queued event cleared.");
+        }
+        pendingMenuEvent.active = false;
+        pendingMenuEvent.generation++;
+        pendingMenuEvent.action = nullptr;
+
+        if (pendingMiningEvent.active) {
+            log::info("Queued ore event cleared.");
+        }
+        pendingMiningEvent.active = false;
+        pendingMiningEvent.generation++;
+        pendingMiningEvent.action = nullptr;
+    }
+
+    bool HasPendingMiningEvent() {
+        return pendingMiningEvent.active;
+    }
+
+    bool QueueEventUntilMiningEnds(std::function<void()> action) {
+        if (pendingMiningEvent.active) {
+            log::trace("Ore event ignored, another ore event is already waiting for mining to end.");
+            return false;
+        }
+        pendingMiningEvent.active = true;
+        pendingMiningEvent.sawMining = false;
+        pendingMiningEvent.generation++;
+        pendingMiningEvent.queuedAt = std::chrono::steady_clock::now();
+        pendingMiningEvent.action = std::move(action);
+        log::info("Ore event queued until mining ends.");
+        ScheduleMiningPoll(pendingMiningEvent.generation, MINING_POLL_MS);
+        return true;
+    }
+
+    bool IsOreVein(RE::TESObjectREFR* object) {
+        if (!object) {
+            return false;
+        }
+        auto base = object->GetBaseObject();
+        if (!base) {
+            return false;
+        }
+        // Vanilla and DLC ore veins carry MineOreScript, and their editor ids contain OreVein.
+        auto vm = GetVM();
+        auto policy = GetHP();
+        if (vm && policy) {
+            RE::VMHandle handle = policy->GetHandleForObject(RE::FormType::Reference, object);
+            RE::BSTSmartPointer<RE::BSScript::Object> script;
+            vm->FindBoundObject(handle, "MineOreScript", script);
+            if (script) {
+                return true;
+            }
+        }
+        return Util::FormEditorIdContains(base, "OreVein");
     }
 
     void EventsCheckModIntergations() {

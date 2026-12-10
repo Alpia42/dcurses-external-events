@@ -199,6 +199,8 @@ namespace DCURSES {
 		SetMCMInt("eventSSMinRestraints",settings->eventSSMinRestraints);
 		settings->eventAbadonWeight = 5;
 		SetMCMInt("eventAbadonWeight",settings->eventAbadonWeight);
+		settings->eventAbadonMinLevel = 0;
+		SetMCMInt("eventAbadonMinLevel",settings->eventAbadonMinLevel);
 		settings->eventAbadonWarriorWeight = 10;
 		SetMCMInt("eventAbadonWarriorWeight",settings->eventAbadonWarriorWeight);
 		settings->eventAbadonWarriorCount = 5;
@@ -359,6 +361,10 @@ namespace DCURSES {
 		SetMCMFloat("deadBodyModifier",settings->deadBodyModifier);
 		settings->pickpocketModifier = 1.3f;
 		SetMCMFloat("pickpocketModifier",settings->pickpocketModifier);
+		settings->miningModifier = 1.0f;
+		SetMCMFloat("miningModifier",settings->miningModifier);
+		settings->harvestModifier = 0.3f;
+		SetMCMFloat("harvestModifier",settings->harvestModifier);
 		settings->doorModifier = 1.0f;
 		SetMCMFloat("doorModifier",settings->doorModifier);
 		settings->lockedModifier = 2.0f;
@@ -627,6 +633,10 @@ namespace DCURSES {
 		SetMCMBool("oppDeviceAntiCheat",settings->oppDeviceAntiCheat);
 		settings->generalDeviceAntiCheat = false;
 		SetMCMBool("generalDeviceAntiCheat",settings->generalDeviceAntiCheat);
+		settings->silentDeviceLocking = false;
+		SetMCMBool("silentDeviceLocking",settings->silentDeviceLocking);
+		settings->waitForMenuClose = false;
+		SetMCMBool("waitForMenuClose",settings->waitForMenuClose);
 		settings->noMessageBoxes = false;
 		SetMCMBool("noMessageBoxes",settings->noMessageBoxes);
 		settings->eventVisualEffects = true;
@@ -871,6 +881,7 @@ namespace DCURSES {
 			{"eventSimpleSlaveryWeight", settings->eventSimpleSlaveryWeight},
 			{"eventSSMinRestraints", settings->eventSSMinRestraints},
 			{"eventAbadonWeight", settings->eventAbadonWeight},
+			{"eventAbadonMinLevel", settings->eventAbadonMinLevel},
 			{"eventAbadonWarriorWeight", settings->eventAbadonWarriorWeight},
 			{"eventAbadonWarriorCount", settings->eventAbadonWarriorCount},
 			{"eventAbadonScoutWeight", settings->eventAbadonScoutWeight},
@@ -942,6 +953,8 @@ namespace DCURSES {
 			{"bossContainerModifier", settings->bossContainerModifier},
 			{"deadBodyModifier", settings->deadBodyModifier},
 			{"pickpocketModifier", settings->pickpocketModifier},
+			{"miningModifier", settings->miningModifier},
+			{"harvestModifier", settings->harvestModifier},
 			{"doorModifier", settings->doorModifier},
 			{"lockedModifier", settings->lockedModifier},
 			{"lockDifficultyModifier", settings->lockDifficultyModifier},
@@ -1076,6 +1089,8 @@ namespace DCURSES {
 			{"enableQIRingmaker", settings->enableQIRingmaker},
 			{"oppDeviceAntiCheat", settings->oppDeviceAntiCheat},
 			{"generalDeviceAntiCheat", settings->generalDeviceAntiCheat},
+			{"silentDeviceLocking", settings->silentDeviceLocking},
+			{"waitForMenuClose", settings->waitForMenuClose},
 			{"noMessageBoxes", settings->noMessageBoxes},
 			{"eventVisualEffects", settings->eventVisualEffects},
 			{"surpriseMode", settings->surpriseMode},
@@ -1328,6 +1343,8 @@ namespace DCURSES {
 		if (settings->eventSSMinRestraints < 0) {settings->eventSSMinRestraints = 0;}
 		settings->eventAbadonWeight = static_cast<int>(j.value("eventAbadonWeight", 5));
 		if (settings->eventAbadonWeight < 0) {settings->eventAbadonWeight = 0;}
+		settings->eventAbadonMinLevel = static_cast<int>(j.value("eventAbadonMinLevel", 0));
+		if (settings->eventAbadonMinLevel < 0) {settings->eventAbadonMinLevel = 0;}
 		settings->eventAbadonWarriorWeight = static_cast<int>(j.value("eventAbadonWarriorWeight", 10));
 		if (settings->eventAbadonWarriorWeight < 0) {settings->eventAbadonWarriorWeight = 0;}
 		settings->eventAbadonWarriorCount = static_cast<int>(j.value("eventAbadonWarriorCount", 5));
@@ -1471,6 +1488,10 @@ namespace DCURSES {
 		if (settings->deadBodyModifier < 0) {settings->deadBodyModifier = 0;}
 		settings->pickpocketModifier = static_cast<float>(j.value("pickpocketModifier", 1.3));
 		if (settings->pickpocketModifier < 0) {settings->pickpocketModifier = 0;}
+		settings->miningModifier = static_cast<float>(j.value("miningModifier", 1.0));
+		if (settings->miningModifier < 0) {settings->miningModifier = 0;}
+		settings->harvestModifier = static_cast<float>(j.value("harvestModifier", 0.3));
+		if (settings->harvestModifier < 0) {settings->harvestModifier = 0;}
 		settings->doorModifier = static_cast<float>(j.value("doorModifier", 1.0));
 		if (settings->doorModifier < 0) {settings->doorModifier = 0;}
 		settings->lockedModifier = static_cast<float>(j.value("lockedModifier", 2.0));
@@ -1680,6 +1701,8 @@ namespace DCURSES {
 		settings->enableQIRingmaker = static_cast<bool>(j.value("enableQIRingmaker", true));
 		settings->oppDeviceAntiCheat = static_cast<bool>(j.value("oppDeviceAntiCheat", true));
 		settings->generalDeviceAntiCheat = static_cast<bool>(j.value("generalDeviceAntiCheat", false));
+		settings->silentDeviceLocking = static_cast<bool>(j.value("silentDeviceLocking", false));
+		settings->waitForMenuClose = static_cast<bool>(j.value("waitForMenuClose", false));
 		settings->noMessageBoxes = static_cast<bool>(j.value("noMessageBoxes", false));
 		settings->eventVisualEffects = static_cast<bool>(j.value("eventVisualEffects", true));
 		settings->surpriseMode = static_cast<bool>(j.value("surpriseMode", false));
@@ -1853,6 +1876,7 @@ namespace DCURSES {
 		SetMCMInt("eventSimpleSlaveryWeight",settings->eventSimpleSlaveryWeight);
 		SetMCMInt("eventSSMinRestraints",settings->eventSSMinRestraints);
 		SetMCMInt("eventAbadonWeight",settings->eventAbadonWeight);
+		SetMCMInt("eventAbadonMinLevel",settings->eventAbadonMinLevel);
 		SetMCMInt("eventAbadonWarriorWeight",settings->eventAbadonWarriorWeight);
 		SetMCMInt("eventAbadonWarriorCount",settings->eventAbadonWarriorCount);
 		SetMCMInt("eventAbadonScoutWeight",settings->eventAbadonScoutWeight);
@@ -1933,6 +1957,8 @@ namespace DCURSES {
 		SetMCMFloat("bossContainerModifier",settings->bossContainerModifier);
 		SetMCMFloat("deadBodyModifier",settings->deadBodyModifier);
 		SetMCMFloat("pickpocketModifier",settings->pickpocketModifier);
+		SetMCMFloat("miningModifier",settings->miningModifier);
+		SetMCMFloat("harvestModifier",settings->harvestModifier);
 		SetMCMFloat("doorModifier",settings->doorModifier);
 		SetMCMFloat("lockedModifier",settings->lockedModifier);
 		SetMCMFloat("lockDifficultyModifier",settings->lockDifficultyModifier);
@@ -2067,6 +2093,8 @@ namespace DCURSES {
 		SetMCMBool("enableQIRingmaker",settings->enableQIRingmaker);
 		SetMCMBool("oppDeviceAntiCheat",settings->oppDeviceAntiCheat);
 		SetMCMBool("generalDeviceAntiCheat",settings->generalDeviceAntiCheat);
+		SetMCMBool("silentDeviceLocking",settings->silentDeviceLocking);
+		SetMCMBool("waitForMenuClose",settings->waitForMenuClose);
 		SetMCMBool("noMessageBoxes",settings->noMessageBoxes);
 		SetMCMBool("eventVisualEffects",settings->eventVisualEffects);
 		SetMCMBool("surpriseMode",settings->surpriseMode);
@@ -2294,6 +2322,8 @@ namespace DCURSES {
 		if (settings->eventSSMinRestraints < 0) {settings->eventSSMinRestraints = 0;}
 		settings->eventAbadonWeight = MCMSetting("eventAbadonWeight")->GetSInt();
 		if (settings->eventAbadonWeight < 0) {settings->eventAbadonWeight = 0;}
+		settings->eventAbadonMinLevel = MCMSetting("eventAbadonMinLevel")->GetSInt();
+		if (settings->eventAbadonMinLevel < 0) {settings->eventAbadonMinLevel = 0;}
 		settings->eventAbadonWarriorWeight = MCMSetting("eventAbadonWarriorWeight")->GetSInt();
 		if (settings->eventAbadonWarriorWeight < 0) {settings->eventAbadonWarriorWeight = 0;}
 		settings->eventAbadonWarriorCount = MCMSetting("eventAbadonWarriorCount")->GetSInt();
@@ -2437,6 +2467,10 @@ namespace DCURSES {
 		if (settings->deadBodyModifier < 0) {settings->deadBodyModifier = 0;}
 		settings->pickpocketModifier = MCMSetting("pickpocketModifier")->GetFloat();
 		if (settings->pickpocketModifier < 0) {settings->pickpocketModifier = 0;}
+		settings->miningModifier = MCMSetting("miningModifier")->GetFloat();
+		if (settings->miningModifier < 0) {settings->miningModifier = 0;}
+		settings->harvestModifier = MCMSetting("harvestModifier")->GetFloat();
+		if (settings->harvestModifier < 0) {settings->harvestModifier = 0;}
 		settings->doorModifier = MCMSetting("doorModifier")->GetFloat();
 		if (settings->doorModifier < 0) {settings->doorModifier = 0;}
 		settings->lockedModifier = MCMSetting("lockedModifier")->GetFloat();
@@ -2646,6 +2680,8 @@ namespace DCURSES {
 		settings->enableQIRingmaker = MCMSetting("enableQIRingmaker")->GetBool();
 		settings->oppDeviceAntiCheat = MCMSetting("oppDeviceAntiCheat")->GetBool();
 		settings->generalDeviceAntiCheat = MCMSetting("generalDeviceAntiCheat")->GetBool();
+		settings->silentDeviceLocking = MCMSetting("silentDeviceLocking")->GetBool();
+		settings->waitForMenuClose = MCMSetting("waitForMenuClose")->GetBool();
 		settings->noMessageBoxes = MCMSetting("noMessageBoxes")->GetBool();
 		settings->eventVisualEffects = MCMSetting("eventVisualEffects")->GetBool();
 		settings->surpriseMode = MCMSetting("surpriseMode")->GetBool();
