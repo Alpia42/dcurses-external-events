@@ -37,6 +37,7 @@ add stuff
 #include <windows.h>
 #include <debugapi.h>
 #include <chrono>
+#include <atomic>
 #include <xstring>
 
 #include "spdlog/sinks/basic_file_sink.h"
@@ -64,130 +65,162 @@ namespace DCURSES {
     }
 
     static bool UPDATE_LOOP_RUNNING = false;
+    static std::atomic<bool> updateQueued{false};
+    static std::atomic<bool> updatesEnabled{false};
+    static std::atomic<uint64_t> updateGeneration{0};
     bool can_install_fast_travel_hook = false;
+
+    // Only the game thread owns the update state and accesses game objects.
+    static void RunUpdatePass() {
+        static uint64_t lastGeneration = 0;
+        static bool shouldSkipNextLoop = false;
+        static int contraptionSeconds = 0;
+        static int zadAnimatingSeconds = 0;
+        const auto generation = updateGeneration.load();
+        if (lastGeneration != generation) {
+            lastGeneration = generation;
+            shouldSkipNextLoop = false;
+            contraptionSeconds = 0;
+            zadAnimatingSeconds = 0;
+        }
+        SetFastTravelStatePapyrus(can_install_fast_travel_hook);
+
+        if (shouldSkipNextLoop) {
+            //log::trace("Skip Loop Marked");
+            shouldSkipNextLoop = false;
+        }
+
+        //log::trace("last settings: {}", std::string(std::format("{:%H%M%S}", lastSettingsEditTime)));
+
+        if (IsModDisabled()) {
+            //log::trace("Event timer skipped, mod is disabled.");
+            return;
+        }
+
+        if (!RE::UI::GetSingleton() || RE::UI::GetSingleton()->GameIsPaused()) {
+            //log::trace("Event timer skipped, game is paused.");
+            return;
+        }
+
+
+        bool isInNonPausedMenu = false;
+        std::vector<std::string> menu_names = Util::split("InventoryMenu,Console,Dialogue Menu,MessageBoxMenu,MagicMenu,Loading Menu,TweenMenu,BarterMenu,GiftMenu,MapMenu,Lockpicking Menu,StatsMenu,ContainerMenu,Sleep/Wait Menu,LevelUp Menu,Journal Menu,Book Menu,FavoritesMenu,RaceSex Menu,Crafting Menu,Training Menu,Tutorial Menu", ",");
+        for (auto menu : menu_names) {
+            if (RE::UI::GetSingleton()->IsMenuOpen(menu)) {
+                if (menu != "Crafting Menu" && menu != "Dialogue Menu") {
+                    log::info("Event timer skipped, menu open: {}", menu);
+                }
+                isInNonPausedMenu = true;
+            }
+        }
+        
+
+        auto player = RE::PlayerCharacter::GetSingleton();
+
+        if (!player || player->IsDead() || player->IsDeleted() || player->IsDisabled()) {
+            return;
+        }
+
+        RE::TESFaction* SexlabAnimatingFaction = StaticDataHolder::GetSingleton()->LookupForm<RE::TESFaction>(0x00E50F, "SexLab.esm");
+        RE::TESFaction* ZadAnimatingFaction = StaticDataHolder::GetSingleton()->LookupForm<RE::TESFaction>(0x029567, "Devious Devices - Integration.esm");
+        RE::TESFaction* zadcNGInContraptionFaction = StaticDataHolder::GetSingleton()->LookupForm<RE::TESFaction>(ZADC_IN_CONTRAPTION_FACTION, "Devious Devices - Contraptions.esm");
+
+        bool inSexLab = player->IsInFaction(SexlabAnimatingFaction);
+        bool inZadAnimating = player->IsInFaction(ZadAnimatingFaction);
+        bool inContraption = player->IsInFaction(zadcNGInContraptionFaction);
+
+        if (inSexLab) {
+            Serialized::GetCounters()->clock_lastSex = 0;
+            Serialized::GetCounters()->SinceLastSex = 0;
+        }
+
+        // These factions pause every refresh below, so one left on by mistake stops the mod for the rest of the save.
+        if (inContraption) {
+            if (++contraptionSeconds % 10 == 0) {
+                SKSE::GetTaskInterface()->AddTask([] { ClearStaleContraptionFaction(); });
+            }
+        }
+        else {
+            contraptionSeconds = 0;
+        }
+        if (inZadAnimating && !inSexLab) {
+            if (++zadAnimatingSeconds == 300) {
+                log::warn("Player has been in zadAnimatingFaction for 5 minutes, which pauses this mod. If no Devious Devices animation is playing, it is stuck: player.removefromfaction {:08X}", ZadAnimatingFaction->GetFormID());
+            }
+        }
+        else {
+            zadAnimatingSeconds = 0;
+        }
+
+        bool isAnimating = inSexLab || inZadAnimating || inContraption;
+
+        if (!isAnimating && !isInNonPausedMenu && !shouldSkipNextLoop) {
+            auto c1 = std::chrono::steady_clock::now();
+            SexUpdate();
+            auto c2 = std::chrono::steady_clock::now();
+            TatsUpdate();
+            auto c3 = std::chrono::steady_clock::now();
+            OppDeviceUpdate();
+            auto c4 = std::chrono::steady_clock::now();
+            ConsUpdate();
+            auto c5 = std::chrono::steady_clock::now();
+
+            auto d1 = std::chrono::duration<double, std::milli>(c2 - c1).count();
+            auto d2 = std::chrono::duration<double, std::milli>(c3 - c2).count();
+            auto d3 = std::chrono::duration<double, std::milli>(c4 - c3).count();
+            auto d4 = std::chrono::duration<double, std::milli>(c5 - c4).count();
+            auto dt = std::chrono::duration<double, std::milli>(c5 - c1).count();
+
+            if (dt >= 10) {
+                log::info("Notable Update Time: Sex: {:.4f}, Marks: {:.4f}, ODevices: {:.4f}, Consequence: {:.4f} total: {:.4f}ms", d1, d2, d3, d4, dt);
+            }
+            else if (Settings::GetSingleton()->debugMode && dt >= 0.1) {
+                log::debug("Update Time: Sex: {:.4f}, Marks: {:.4f}, ODevices: {:.4f}, Consequence: {:.4f} total: {:.4f}ms", d1, d2, d3, d4, dt);
+            }
+        }
+        
+        if (isAnimating || isInNonPausedMenu){
+            shouldSkipNextLoop = true;
+        }
+
+        //Always do last!
+        Serialized::GetCounters()->tick();
+    }
 
     void StartUpdateLoop() {
         if (UPDATE_LOOP_RUNNING) {
             return;
         }
-
         UPDATE_LOOP_RUNNING = true;
-
         std::thread{ [] {
-            bool shouldSkipNextLoop = false;
-            int contraptionSeconds = 0;
-            int zadAnimatingSeconds = 0;
             while (true) {
                 std::this_thread::sleep_for(1000ms);
-                
-                SetFastTravelStatePapyrus(can_install_fast_travel_hook);
-
-                if (shouldSkipNextLoop) {
-                    //log::trace("Skip Loop Marked");
-                    shouldSkipNextLoop = false;
-                }
-
-                //log::trace("last settings: {}", std::string(std::format("{:%H%M%S}", lastSettingsEditTime)));
-
-                if (IsModDisabled()) {
-                    //log::trace("Event timer skipped, mod is disabled.");
+                const auto generation = updateGeneration.load();
+                if (!updatesEnabled.load() || updateQueued.exchange(true)) {
                     continue;
                 }
-
-                if (RE::UI::GetSingleton()->GameIsPaused()) {
-                    //log::trace("Event timer skipped, game is paused.");
-                    continue;
-                }
-
-
-                bool isInNonPausedMenu = false;
-                std::vector<std::string> menu_names = Util::split("InventoryMenu,Console,Dialogue Menu,MessageBoxMenu,MagicMenu,Loading Menu,TweenMenu,BarterMenu,GiftMenu,MapMenu,Lockpicking Menu,StatsMenu,ContainerMenu,Sleep/Wait Menu,LevelUp Menu,Journal Menu,Book Menu,FavoritesMenu,RaceSex Menu,Crafting Menu,Training Menu,Tutorial Menu", ",");
-                for (auto menu : menu_names) {
-                    if (RE::UI::GetSingleton()->IsMenuOpen(menu)) {
-                        if (menu != "Crafting Menu" && menu != "Dialogue Menu") {
-                            log::info("Event timer skipped, menu open: {}", menu);
-                        }
-                        isInNonPausedMenu = true;
+                SKSE::GetTaskInterface()->AddTask([generation] {
+                    struct ResetQueuedFlag {
+                        ~ResetQueuedFlag() { updateQueued.store(false); }
+                    } resetQueuedFlag;
+                    if (!updatesEnabled.load() || generation != updateGeneration.load()) {
+                        return;
                     }
-                }
-                
-
-                auto player = RE::PlayerCharacter::GetSingleton();
-
-                if (player->IsDead() || player->IsDeleted() || player->IsDisabled()) {
-                    continue;
-                }
-
-                RE::TESFaction* SexlabAnimatingFaction = StaticDataHolder::GetSingleton()->LookupForm<RE::TESFaction>(0x00E50F, "SexLab.esm");
-                RE::TESFaction* ZadAnimatingFaction = StaticDataHolder::GetSingleton()->LookupForm<RE::TESFaction>(0x029567, "Devious Devices - Integration.esm");
-                RE::TESFaction* zadcNGInContraptionFaction = StaticDataHolder::GetSingleton()->LookupForm<RE::TESFaction>(ZADC_IN_CONTRAPTION_FACTION, "Devious Devices - Contraptions.esm");
-
-                bool inSexLab = player->IsInFaction(SexlabAnimatingFaction);
-                bool inZadAnimating = player->IsInFaction(ZadAnimatingFaction);
-                bool inContraption = player->IsInFaction(zadcNGInContraptionFaction);
-
-                if (inSexLab) {
-                    Serialized::GetCounters()->clock_lastSex = 0;
-                    Serialized::GetCounters()->SinceLastSex = 0;
-                }
-
-                // These factions pause every refresh below, so one left on by mistake stops the mod for the rest of the save.
-                if (inContraption) {
-                    if (++contraptionSeconds % 10 == 0) {
-                        SKSE::GetTaskInterface()->AddTask([] { ClearStaleContraptionFaction(); });
+                    const auto start = std::chrono::steady_clock::now();
+                    RunUpdatePass();
+                    const auto elapsed = std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - start).count();
+                    if (elapsed >= 10.0) {
+                        log::info("Notable Main Thread Update Time: {:.4f}ms", elapsed);
                     }
-                }
-                else {
-                    contraptionSeconds = 0;
-                }
-                if (inZadAnimating && !inSexLab) {
-                    if (++zadAnimatingSeconds == 300) {
-                        log::warn("Player has been in zadAnimatingFaction for 5 minutes, which pauses this mod. If no Devious Devices animation is playing, it is stuck: player.removefromfaction {:08X}", ZadAnimatingFaction->GetFormID());
+                    else if (Settings::GetSingleton()->debugMode && elapsed >= 0.1) {
+                        log::debug("Main Thread Update Time: {:.4f}ms", elapsed);
                     }
-                }
-                else {
-                    zadAnimatingSeconds = 0;
-                }
-
-                bool isAnimating = inSexLab || inZadAnimating || inContraption;
-
-                if (!isAnimating && !isInNonPausedMenu && !shouldSkipNextLoop) {
-                    auto c1 = std::chrono::high_resolution_clock::now();
-                    SexUpdate();
-                    auto c2 = std::chrono::high_resolution_clock::now();
-                    TatsUpdate();
-                    auto c3 = std::chrono::high_resolution_clock::now();
-                    OppDeviceUpdate();
-                    auto c4 = std::chrono::high_resolution_clock::now();
-                    ConsUpdate();
-                    auto c5 = std::chrono::high_resolution_clock::now();
-
-                    auto d1 = (c2 - c1).count() / 1000000.0;
-                    auto d2 = (c3 - c2).count() / 1000000.0;
-                    auto d3 = (c4 - c3).count() / 1000000.0;
-                    auto d4 = (c5 - c4).count() / 1000000.0;
-                    auto dt = (c5 - c1).count() / 1000000.0;
-
-                    if (dt >= 10) {
-                        log::info("Notable Update Time: Sex: {:.4f}, Marks: {:.4f}, ODevices: {:.4f}, Consequence: {:.4f} total: {:.4f}ms", d1, d2, d3, d4, dt);
-                    }
-                    else if (Settings::GetSingleton()->debugMode && dt >= 0.1) {
-                        log::debug("Update Time: Sex: {:.4f}, Marks: {:.4f}, ODevices: {:.4f}, Consequence: {:.4f} total: {:.4f}ms", d1, d2, d3, d4, dt);
-                    }
-                }
-                
-                if (isAnimating || isInNonPausedMenu){
-                    shouldSkipNextLoop = true;
-                }
-
-                //Always do last!
-                Serialized::GetCounters()->tick();
+                });
             }
-            log::critical("Event timer has stopped.");
-            UPDATE_LOOP_RUNNING = false;
         } }.detach();
     }
-    
+
     RE::TESObjectARMO* P_GetRandomEquipableDevice(RE::StaticFunctionTag*) {
         auto dev = GetRandomEquipableDevice(RE::PlayerCharacter::GetSingleton(), {});
         if (dev) {
@@ -345,8 +378,15 @@ SKSEPluginLoad(const SKSE::LoadInterface *skse) {
             break;
         }
 
+        case SKSE::MessagingInterface::kPreLoadGame: {
+            updatesEnabled.store(false);
+            updateGeneration.fetch_add(1);
+            break;
+        }
         case SKSE::MessagingInterface::kNewGame:
         case SKSE::MessagingInterface::kPostLoadGame: {
+            updatesEnabled.store(false);
+            const auto generation = updateGeneration.fetch_add(1) + 1;
             MGEFOnGameLoad();
             TatsOnGameLoad();
 
@@ -389,7 +429,11 @@ SKSEPluginLoad(const SKSE::LoadInterface *skse) {
             Serialized::GetCounters()->clock_SexTimeout -= 2;
            
 
-            Util::ExecuteWithDelay(2s, [] {
+            Util::ExecuteWithDelay(2s, [generation] {
+                if (generation != updateGeneration.load()) {
+                    return;
+                }
+                updatesEnabled.store(true);
                 StartUpdateLoop();
             });
 

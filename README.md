@@ -2,7 +2,9 @@
 
 A fork of [Devious Curses NG](https://www.loverslab.com/files/file/41083-devious-curses-ng/) by CyberCheese. Other mods can add their own weighted events to the chest, door and body roll. Devious Curses still decides whether anything fires, and a registered event only competes with the built-in weights. This fork also adds support for SLO Aroused NG and fixes several bugs from 0.9.0.
 
-Version 0.13.1, based on Devious Curses NG 0.9.0.
+Version 0.13.1-experimental.1, based on Devious Curses NG 0.9.0.
+
+This branch is for testing the main-thread update. A background timer queues at most one periodic gameplay pass at a time; the pass itself runs on the game thread. Use `main` for the regular background-thread build.
 
 0.13.1 fixes a Dwarven collar selection lifetime bug and temporary tattoo query cleanup. It skips tattoo counts when the corresponding requirements are disabled and reduces the cost of checking and correcting Lewd Mark visuals. The periodic gameplay update still runs on the background thread.
 
