@@ -348,6 +348,7 @@ SKSEPluginLoad(const SKSE::LoadInterface *skse) {
         case SKSE::MessagingInterface::kNewGame:
         case SKSE::MessagingInterface::kPostLoadGame: {
             MGEFOnGameLoad();
+            TatsOnGameLoad();
 
             StaticDataHolder::GetSingleton()->InvalidateCache();
 

@@ -149,7 +149,7 @@ namespace DCURSES {
 		auto playerIsWearingCollar = playerWornDeviceKeywords.contains("zad_DeviousCollar");
 		auto playerIsWearingHeavyBondage = playerWornDeviceKeywords.contains("zad_DeviousHeavyBondage");
 
-		auto playerTattooCount = GetTattooCount(player);
+		auto playerTattooCount = settings->sexRequiredPlayerTattoos >= 0 ? GetTattooCount(player) : 0;
 		int playerArousal = scriptManager.GetArousal(player);
 
 		if (!(settings->sexRequiredPlayerBindings >= 0) && !settings->sexRequirePlayerCollar && !settings->sexRequirePlayerHeavy && !settings->sexRequirePlayerNude && !(settings->sexRequiredPlayerArousal >= 0) && !(settings->sexRequiredPlayerTattoos >= 0)) {
@@ -184,7 +184,7 @@ namespace DCURSES {
 		auto actorIsWearingCollar =actorWornDeviceKeywords.contains("zad_DeviousCollar");
 		//auto actorIsWearingHeavyBondage = Util::vectorContains<std::string>(actorWornDeviceKeywords, "zad_DeviousHeavyBondage");
 
-		auto actorTattooCount = GetTattooCount(actor);
+		auto actorTattooCount = settings->sexRequiredNPCTattoos >= 0 ? GetTattooCount(actor) : 0;
 		int actorArousal = scriptManager.GetArousal(actor);
 
 		if (!(settings->sexRequiredNPCBindings >= 0) && !settings->sexRequireNPCCollar && !settings->sexRequireNPCNude && !(settings->sexRequiredNPCArousal >= 0) && !(settings->sexRequiredNPCTattoos >= 0)) {

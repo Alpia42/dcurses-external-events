@@ -734,6 +734,7 @@ namespace DCURSES {
 					}
 				}
 				else if (oppdCounters->dwarvenCuirassCounter <= settings->oppDwarvenValueNeeded / 2 && (canPiercingN || canPiercingV || canPlugA || canPlugV || canCollar) && Util::random() <= 10) {
+					DeviceList collars;
 					DeviceList* deviceList;
 					std::vector<std::pair<DeviceList*, double>> list;
 					if (canPiercingN) { list.push_back({ &devices->piercingsN, 10.0 }); }
@@ -741,7 +742,7 @@ namespace DCURSES {
 					if (canPlugA) { list.push_back({ &devices->plugsA, 30.0 }); }
 					if (canPlugV) { list.push_back({ &devices->plugsV, 30.0 }); }
 					if (canCollar) {
-						auto collars = GetAdjustedDeviceList(&devices->collars, {}, "metal | steel | rust | lustr");
+						collars = GetAdjustedDeviceList(&devices->collars, {}, "metal | steel | rust | lustr");
 						list.push_back({ &collars, 20.0 });
 					}
 					auto potentialList = Util::VectorSelectWeighted(list);

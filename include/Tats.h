@@ -48,6 +48,7 @@ namespace DCURSES {
 	bool DoTattooEvent(RE::Actor*, std::string, int, bool);
 
     void TatsUpdate();
+	void TatsOnGameLoad();
 
 	bool P_CheckSTNG(RE::StaticFunctionTag*);
 

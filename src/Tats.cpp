@@ -1,4 +1,7 @@
 #include "Tats.h"
+#include <mutex>
+#include <atomic>
+#include <chrono>
 
 #pragma warning(default : 4062)
 
@@ -18,6 +21,37 @@
 using namespace SKSE;
 
 namespace DCURSES {
+	namespace {
+		std::atomic<bool> lewdMarksDetected{false};
+		std::atomic<bool> resetLewdMarkPolling{true};
+
+		// Use indexed area/section lookups without changing the caller's template.
+		// True means query failure, matching the SlaveTats API convention.
+		bool QueryAvailableLewdMarks(int a_template, int matches, const char* pool) {
+			using namespace jcontainers;
+			const int targeted = JValue::addToPool(JMap::object(), pool);
+			JMap::setStr(targeted, "section", JMap::getStr(a_template, "section"));
+			const auto name = JMap::getStr(a_template, "name");
+			if (name != "") {
+				JMap::setStr(targeted, "name", name);
+			}
+			for (const char* area : { "Body", "Face", "Hands", "Feet" }) {
+				JMap::setStr(targeted, "area", area);
+				if (slavetats_ng::query_available_tattoos(targeted, matches)) {
+					return true;
+				}
+				if (JArray::count(matches) > 0) {
+					break;
+				}
+			}
+			return false;
+		}
+	}
+
+	void TatsOnGameLoad() {
+		resetLewdMarkPolling.store(true);
+	}
+
 	std::string GetMarkAsString(MARK mark) {
 		switch (mark) {
 		case MARK::TAT_HEAT: return "HEAT";
@@ -32,46 +66,53 @@ namespace DCURSES {
 		return "NONE";
 	}
 	int GetTattooCount(RE::Actor* actor) {
+		static std::mutex poolMutex;
+		const std::scoped_lock poolLock(poolMutex);
 		if (!actor) return 0;
 		if (!slavetats_ng::iface) return 0;
 		if (!jcontainers::JCWrapper::GetSingleton()->IsInitialized()) return 0;
 
 		using namespace jcontainers;
 
-		int a_template = JValue::addToPool(JMap::object(), "DCURSES");
-		int matches = JValue::addToPool(JArray::object(), "DCURSES");
+		int a_template = JValue::addToPool(JMap::object(), "DCURSES-GetTattooCount");
+		int matches = JValue::addToPool(JArray::object(), "DCURSES-GetTattooCount");
 
 		JArray::clear(matches);
 
 		if (slavetats_ng::query_applied_tattoos(actor, a_template, matches)) {
-			JValue::cleanPool("DCURSES");
+			JValue::cleanPool("DCURSES-GetTattooCount");
 			return -1;
 		}
 
-		return JArray::count(matches);
+		const auto count = JArray::count(matches);
+		JValue::cleanPool("DCURSES-GetTattooCount");
+		return count;
 	}
 	bool CheckLewdMarksInstalled() {
+		static std::mutex poolMutex;
+		const std::scoped_lock poolLock(poolMutex);
 		if (!slavetats_ng::iface) return false;
 		if (!jcontainers::JCWrapper::GetSingleton()->IsInitialized()) return false;
 
 		using namespace jcontainers;
 
-		int a_template = JValue::addToPool(JMap::object(), "DCURSES");
-		int matches = JValue::addToPool(JArray::object(), "DCURSES");
+		int a_template = JValue::addToPool(JMap::object(), "DCURSES-CheckLewdMarksInstalled");
+		int matches = JValue::addToPool(JArray::object(), "DCURSES-CheckLewdMarksInstalled");
 
 		JMap::setStr(a_template, "section", "LewdMarks");
 
-		if (slavetats_ng::query_available_tattoos(a_template, matches)) {
-			JValue::cleanPool("DCURSES");
+		if (QueryAvailableLewdMarks(a_template, matches, "DCURSES-CheckLewdMarksInstalled")) {
+			JValue::cleanPool("DCURSES-CheckLewdMarksInstalled");
 			return false;
 		}
 
 		if (JArray::count(matches) == 0) {
-			JValue::cleanPool("DCURSES");
+			JValue::cleanPool("DCURSES-CheckLewdMarksInstalled");
 			return false;
 		}
 
-		JValue::cleanPool("DCURSES");
+		JValue::cleanPool("DCURSES-CheckLewdMarksInstalled");
+		lewdMarksDetected.store(true);
 		return true;
 	}
 	MARK GetLewdMark() {
@@ -149,31 +190,33 @@ namespace DCURSES {
 		}
 	}
 	bool _AddLewdMarkGlow(int index, int32_t color, int32_t glow) {
+		static std::mutex poolMutex;
+		const std::scoped_lock poolLock(poolMutex);
 		auto actor = RE::PlayerCharacter::GetSingleton();
 
 		using namespace jcontainers;
 		std::string mark = fmt::format("{:03}", index);
 		log::trace("adding tattoo glow {}", mark);
-		int a_template = JValue::addToPool(JMap::object(), "DCURSES");
-		int matches = JValue::addToPool(JArray::object(), "DCURSES");
+		int a_template = JValue::addToPool(JMap::object(), "DCURSES-_AddLewdMarkGlow");
+		int matches = JValue::addToPool(JArray::object(), "DCURSES-_AddLewdMarkGlow");
 		int tattoo = 0;
 
 		JMap::setStr(a_template, "section", "LewdMarks-glow");
 		JMap::setStr(a_template, "name", mark);
 
-		if (slavetats_ng::query_available_tattoos(a_template, matches)) {
+		if (QueryAvailableLewdMarks(a_template, matches, "DCURSES-_AddLewdMarkGlow")) {
 			log::warn("JContainers error query_available_tattoos");
-			JValue::cleanPool("DCURSES");
+			JValue::cleanPool("DCURSES-_AddLewdMarkGlow");
 			return false;
 		}
 
 		if (JArray::count(matches) == 0) {
-			JValue::cleanPool("DCURSES");
+			JValue::cleanPool("DCURSES-_AddLewdMarkGlow");
 			log::warn("JContainers error count available");
 			return false;
 		}
 
-		tattoo = JValue::addToPool(JArray::getObj(matches, 0), "DCURSES");
+		tattoo = JValue::addToPool(JArray::getObj(matches, 0), "DCURSES-_AddLewdMarkGlow");
 		JMap::setInt(tattoo, "color", color);
 		JMap::setInt(tattoo, "glow", glow);
 		//JMap::setInt(tattoo, "locked", 1);
@@ -182,46 +225,54 @@ namespace DCURSES {
 		JArray::clear(matches);
 
 		if (slavetats_ng::query_applied_tattoos(actor, a_template, matches)) {
-			JValue::cleanPool("DCURSES");
+			JValue::cleanPool("DCURSES-_AddLewdMarkGlow");
 			log::warn("JContainers error query_applied_tattoos");
 			return false;
 		}
 
 		if (JArray::count(matches) > 0) {
-			JValue::cleanPool("DCURSES");
+			JValue::cleanPool("DCURSES-_AddLewdMarkGlow");
 			log::warn("JContainers error count");
 			return false;
 		}
 
 		if (slavetats_ng::add_tattoo(actor, tattoo, -1, false, true)) {
-			JValue::cleanPool("DCURSES");
+			JValue::cleanPool("DCURSES-_AddLewdMarkGlow");
 			log::warn("JContainers error add_tattoo");
 			return false;
 		}
 
-		JValue::cleanPool("DCURSES");
+		JValue::cleanPool("DCURSES-_AddLewdMarkGlow");
 		return true;
 	}
 	bool _AddLewdMarkMain(int index, int32_t color, int32_t glow) {
+		static std::mutex poolMutex;
+		const std::scoped_lock poolLock(poolMutex);
 		auto actor = RE::PlayerCharacter::GetSingleton();
 
 		using namespace jcontainers;
 		std::string mark = fmt::format("{:03}", index);
 		log::trace("adding tattoo {}", mark);
-		int a_template = JValue::addToPool(JMap::object(), "DCURSES");
-		int matches = JValue::addToPool(JArray::object(), "DCURSES");
+		int a_template = JValue::addToPool(JMap::object(), "DCURSES-_AddLewdMarkMain");
+		int matches = JValue::addToPool(JArray::object(), "DCURSES-_AddLewdMarkMain");
 		int tattoo = 0;
 
 		JMap::setStr(a_template, "section", "LewdMarks");
 		JMap::setStr(a_template, "name", mark);
 
-		if (slavetats_ng::query_available_tattoos(a_template, matches)) {
-			JValue::cleanPool("DCURSES");
+		if (QueryAvailableLewdMarks(a_template, matches, "DCURSES-_AddLewdMarkMain")) {
+			JValue::cleanPool("DCURSES-_AddLewdMarkMain");
 			log::warn("JContainers error query_available_tattoos");
 			return false;
 		}
 
-		tattoo = JValue::addToPool(JArray::getObj(matches, 0), "DCURSES");
+		if (JArray::count(matches) == 0) {
+			JValue::cleanPool("DCURSES-_AddLewdMarkMain");
+			log::warn("JContainers error count available");
+			return false;
+		}
+
+		tattoo = JValue::addToPool(JArray::getObj(matches, 0), "DCURSES-_AddLewdMarkMain");
 		JMap::setInt(tattoo, "color", color);
 		JMap::setInt(tattoo, "glow", glow);
 		//JMap::setInt(tattoo, "locked", 1);
@@ -230,33 +281,35 @@ namespace DCURSES {
 		JArray::clear(matches);
 
 		if (slavetats_ng::query_applied_tattoos(actor, a_template, matches)) {
-			JValue::cleanPool("DCURSES");
+			JValue::cleanPool("DCURSES-_AddLewdMarkMain");
 			log::warn("JContainers error query_applied_tattoos");
 			return false;
 		}
 
 		if (JArray::count(matches) > 0) {
-			JValue::cleanPool("DCURSES");
+			JValue::cleanPool("DCURSES-_AddLewdMarkMain");
 			log::warn("JContainers error count");
 			return false;
 		}
 
 		if (slavetats_ng::add_tattoo(actor, tattoo, -1, false, true)) {
-			JValue::cleanPool("DCURSES");
+			JValue::cleanPool("DCURSES-_AddLewdMarkMain");
 			log::warn("JContainers error add_tattoo");
 			return false;
 		}
 
 		if (slavetats_ng::synchronize_tattoos(actor, true)) {
 			log::warn("JContainers error synchronize_tattoos");
-			JValue::cleanPool("DCURSES");
+			JValue::cleanPool("DCURSES-_AddLewdMarkMain");
 			return false;
 		}
 
-		JValue::cleanPool("DCURSES");
+		JValue::cleanPool("DCURSES-_AddLewdMarkMain");
 		return true;
 	}
 	int32_t GetLewdMarkApplied() {
+		static std::mutex poolMutex;
+		const std::scoped_lock poolLock(poolMutex);
 		if (!slavetats_ng::iface) return 0;
 		if (!jcontainers::JCWrapper::GetSingleton()->IsInitialized()) return 0;
 
@@ -264,24 +317,25 @@ namespace DCURSES {
 
 		using namespace jcontainers;
 
-		int a_template = JValue::addToPool(JMap::object(), "DCURSES");
-		int matches = JValue::addToPool(JArray::object(), "DCURSES");
+		int a_template = JValue::addToPool(JMap::object(), "DCURSES-GetLewdMarkApplied");
+		int matches = JValue::addToPool(JArray::object(), "DCURSES-GetLewdMarkApplied");
 
 		JMap::setStr(a_template, "section", "LewdMarks");
 
 		JArray::clear(matches);
 
 		if (slavetats_ng::query_applied_tattoos(actor, a_template, matches)) {
-			JValue::cleanPool("DCURSES");
+			JValue::cleanPool("DCURSES-GetLewdMarkApplied");
 			return 0;
 		}
 
 		if (JArray::count(matches) > 0) {
-			JValue::cleanPool("DCURSES");
-			return std::stoi(JMap::getStr(JArray::getObj(matches, 0), "name").c_str());
+			const std::string name = JMap::getStr(JArray::getObj(matches, 0), "name").c_str();
+			JValue::cleanPool("DCURSES-GetLewdMarkApplied");
+			return std::stoi(name);
 		}
 
-		JValue::cleanPool("DCURSES");
+		JValue::cleanPool("DCURSES-GetLewdMarkApplied");
 		return 0;
 	}
 	bool AddLewdMark(MARK mark) {
@@ -318,15 +372,17 @@ namespace DCURSES {
 		slavetats_ng::simple_remove_tattoo(actor, "LewdMarks-glow", fmt::format("{:03}", index), true);
 	}
 	void RemoveAllTattoos(RE::Actor* actor) {
+		static std::mutex poolMutex;
+		const std::scoped_lock poolLock(poolMutex);
 		if (!actor) return;
 		if (!slavetats_ng::iface) return;
 		if (!jcontainers::JCWrapper::GetSingleton()->IsInitialized()) return;
 
 		using namespace jcontainers;
-		int a_template = JValue::addToPool(JMap::object(), "DCURSES");
+		int a_template = JValue::addToPool(JMap::object(), "DCURSES-RemoveAllTattoos");
 		slavetats_ng::remove_tattoos(actor, a_template);
 		slavetats_ng::synchronize_tattoos(actor, true);
-		JValue::cleanPool("DCURSES");
+		JValue::cleanPool("DCURSES-RemoveAllTattoos");
 		if (actor == RE::PlayerCharacter::GetSingleton()) {
 			RemoveLewdMark();
 		}
@@ -463,19 +519,59 @@ namespace DCURSES {
 	void TatsUpdate() {
 		auto mark = GetLewdMark();
 		auto index = static_cast<int32_t>(mark);
-		auto applied = GetLewdMarkApplied();
+		// Only reconcile the visual tattoo periodically; gameplay effects still update every tick.
+		static int detectionAttempts = 0;
+		using PollClock = std::chrono::steady_clock;
+		static auto nextDetection = PollClock::time_point::min();
+		static auto nextReconciliation = PollClock::time_point::min();
+		static MARK lastCheckedMark = MARK::TAT_NONE;
+		static bool verifyCorrection = false;
+		if (resetLewdMarkPolling.exchange(false)) {
+			detectionAttempts = 0;
+			verifyCorrection = false;
+			nextDetection = PollClock::time_point::min();
+			nextReconciliation = PollClock::time_point::min();
+		}
 
-		if (applied != index) {
-			log::trace("Resolving mark discrepancy, expected {}, had {}", index, applied);
-			if (mark == MARK::TAT_NONE) {
-				RemoveLewdMark(applied);
+		if (!lewdMarksDetected.load() && slavetats_ng::iface &&
+			jcontainers::JCWrapper::GetSingleton()->IsInitialized() && detectionAttempts < 2) {
+			if (PollClock::now() >= nextDetection) {
+				++detectionAttempts;
+				if (CheckLewdMarksInstalled()) {
+					nextReconciliation = PollClock::time_point::min();
+					log::info("Lewd Marks detected; enabling periodic visual reconciliation.");
+				}
+				else {
+					nextDetection = PollClock::now() + std::chrono::seconds(10);
+					if (detectionAttempts == 2)
+						log::info("Lewd Marks not detected; periodic detection suspended until next game load.");
+				}
 			}
-			else if (applied > 0) {
-				RemoveLewdMark(applied);
-				AddLewdMark(mark);
-			}
-			else {
-				AddLewdMark(mark);
+		}
+
+		if (lewdMarksDetected.load() && slavetats_ng::iface &&
+			jcontainers::JCWrapper::GetSingleton()->IsInitialized() &&
+			(mark != lastCheckedMark || verifyCorrection || PollClock::now() >= nextReconciliation)) {
+			const bool isVerification = verifyCorrection && mark == lastCheckedMark;
+			verifyCorrection = false;
+			lastCheckedMark = mark;
+			nextReconciliation = PollClock::now() + std::chrono::seconds(15);
+			auto applied = GetLewdMarkApplied();
+
+			if (applied != index) {
+				// Verify once on the next eligible update; persistent failures use the normal interval.
+				verifyCorrection = !isVerification;
+				log::trace("Resolving mark discrepancy, expected {}, had {}", index, applied);
+				if (mark == MARK::TAT_NONE) {
+					RemoveLewdMark(applied);
+				}
+				else if (applied > 0) {
+					RemoveLewdMark(applied);
+					AddLewdMark(mark);
+				}
+				else {
+					AddLewdMark(mark);
+				}
 			}
 		}
 
