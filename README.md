@@ -2,13 +2,13 @@
 
 A fork of [Devious Curses NG](https://www.loverslab.com/files/file/41083-devious-curses-ng/) by CyberCheese. Other mods can add their own weighted events to the chest, door and body roll. Devious Curses still decides whether anything fires, and a registered event only competes with the built-in weights. This fork also adds support for SLO Aroused NG and fixes several bugs from 0.9.0.
 
-Version 0.13.1-experimental.1, based on Devious Curses NG 0.9.0.
+Version 0.13.2-experimental.1, based on Devious Curses NG 0.9.0.
 
 This branch is for testing the main-thread update. A background timer queues at most one periodic gameplay pass at a time; the pass itself runs on the game thread. Use `main` for the regular background-thread build.
 
-The next update adds native MCM debug controls and recovery on the Misc page, improves mark removal and counter handling, and lets Allure receive completion credit during suspension without starting new encounters. See the [native curse and event guide](docs/NativeEvents.md).
+0.13.2 adds native debug and recovery controls to the Misc MCM page, without replacing the existing hotkey menu. Allure receives progress credit for qualifying completed scenes even during suspension; NPC influence and new encounter selection remain suspended. Mark counter initialization and removal are more reliable, including when tattoo visuals fail to update. Random Mark diagnostics now explain why selection failed, and the Belted Corset Weight setting now controls belted corsets independently. See the [native curse and event guide](docs/NativeEvents.md).
 
-0.13.1 fixes a Dwarven collar selection lifetime bug and temporary tattoo query cleanup. It skips tattoo counts when the corresponding requirements are disabled and reduces the cost of checking and correcting Lewd Mark visuals. The periodic gameplay update still runs on the background thread.
+0.13.1 fixes a Dwarven collar selection lifetime bug and temporary tattoo query cleanup. It skips tattoo counts when the corresponding requirements are disabled and reduces the cost of checking and correcting Lewd Mark visuals. The regular branch retains the background-thread gameplay update.
 
 0.12.0 adds support for Skyrim 1.7.99 and 1.7.104 and is still being tested. It keeps working on 1.5.97 and 1.6.x. On 1.7 you need SKSE 2.3.x and the 1.7 Address Library.
 
