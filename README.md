@@ -4,6 +4,8 @@ A fork of [Devious Curses NG](https://www.loverslab.com/files/file/41083-devious
 
 Version 0.13.1, based on Devious Curses NG 0.9.0.
 
+The next update adds native MCM debug controls and recovery on the Misc page, improves mark removal and counter handling, and lets Allure receive completion credit during suspension without starting new encounters. See the [native curse and event guide](docs/NativeEvents.md).
+
 0.13.1 fixes a Dwarven collar selection lifetime bug and temporary tattoo query cleanup. It skips tattoo counts when the corresponding requirements are disabled and reduces the cost of checking and correcting Lewd Mark visuals. The periodic gameplay update still runs on the background thread.
 
 0.12.0 adds support for Skyrim 1.7.99 and 1.7.104 and is still being tested. It keeps working on 1.5.97 and 1.6.x. On 1.7 you need SKSE 2.3.x and the 1.7 Address Library.
