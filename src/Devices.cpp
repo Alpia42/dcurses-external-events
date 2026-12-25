@@ -1026,7 +1026,7 @@ namespace DCURSES {
 					lists.push_back(std::pair(&devices->corsetsNoBelt, settings->corsetWeight));
 					if (std::find(skipList.begin(), skipList.end(), "zad_DeviousBelt") == skipList.end()) { // No Belt
 						lists.push_back(std::pair(&devices->harnesses, settings->chastityHarnessWeight));
-						lists.push_back(std::pair(&devices->corsetsBelt, settings->corsetWeight));
+						lists.push_back(std::pair(&devices->corsetsBelt, settings->beltedCorsetsWeight));
 					}
 				}
 				if (keyword == "zad_DeviousGag") {
