@@ -1,0 +1,12 @@
+- title: Installation and compatibility
+  url: /Installation.html
+- title: MCM configuration
+  url: /Configuration.html
+- title: Native events and recovery
+  url: /NativeEvents.html
+- title: Device exclusions and themes
+  url: /DevicePools.html
+- title: Troubleshooting and reporting
+  url: /Troubleshooting.html
+- title: External Events API
+  url: /ExternalEvents.html

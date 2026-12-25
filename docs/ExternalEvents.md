@@ -1,3 +1,8 @@
+---
+layout: default
+title: External event rolls
+---
+
 # External event rolls
 
 Added in 0.10.0. Since 0.10.1, NaN or infinite weights are rejected, `wickeddevices` is reserved, and taking over another plugin's id logs a warning. Since 0.11.0, the run event is targeted per id (`DCurses_RunExternalEvent_<id>`) and the optional `~takekeys` flag lets an event take the player's keys.

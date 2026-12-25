@@ -1,3 +1,8 @@
+---
+layout: default
+title: Native events and active curses
+---
+
 # Native events and active curses
 
 A player-facing guide to the built-in Devious Curses NG mechanics in this fork. This describes what the mod does, which MCM settings control it, and how to get free again. It does not cover events registered by other mods. Some event categories require optional integrations. Actual availability depends on your installed mods and their device pools.
@@ -154,4 +159,4 @@ Save in a separate slot before using recovery if you want to preserve your curre
 
 ---
 
-Reference: native implementations in [Events.cpp](../src/Events.cpp), [Tats.cpp](../src/Tats.cpp), [OppDevices.cpp](../src/OppDevices.cpp), [Consequences.cpp](../src/Consequences.cpp), [QuestInteractions.cpp](../src/QuestInteractions.cpp) and the [MCM settings definitions](../include/Settings.h).
+Reference: native implementations in [Events.cpp](https://github.com/Alpia42/dcurses-external-events/blob/main/src/Events.cpp), [Tats.cpp](https://github.com/Alpia42/dcurses-external-events/blob/main/src/Tats.cpp), [OppDevices.cpp](https://github.com/Alpia42/dcurses-external-events/blob/main/src/OppDevices.cpp), [Consequences.cpp](https://github.com/Alpia42/dcurses-external-events/blob/main/src/Consequences.cpp), [QuestInteractions.cpp](https://github.com/Alpia42/dcurses-external-events/blob/main/src/QuestInteractions.cpp) and the [MCM settings definitions](https://github.com/Alpia42/dcurses-external-events/blob/main/include/Settings.h).

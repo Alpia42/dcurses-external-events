@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page.title | default: site.title }}</title>
+  <style>
+    body {
+      background-color: #1a1a1a;
+      color: #e4e4e4;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      margin: 0;
+    }
+    .site-shell {
+      display: grid;
+      grid-template-columns: minmax(0, 14rem) minmax(0, 900px);
+      gap: 2rem;
+      align-items: start;
+      max-width: 74rem;
+      margin: 0 auto;
+      padding: 2rem;
+    }
+    .site-nav {
+      position: sticky;
+      top: 2rem;
+      padding: 0.75rem;
+      border: 1px solid #444;
+      border-radius: 0.5rem;
+      background: #202020;
+    }
+    .site-nav p { margin: 0.25rem 0.5rem 0.5rem; color: #f0f0f0; font-weight: 600; }
+    .site-nav ul { list-style: none; margin: 0; padding: 0; }
+    .site-nav li + li { margin-top: 0.2rem; }
+    .site-nav a {
+      display: block;
+      padding: 0.5rem;
+      border-inline-start: 3px solid transparent;
+      border-radius: 0.25rem;
+      text-decoration: none;
+    }
+    .site-nav a:hover { background: #292929; text-decoration: underline; }
+    .site-nav a[aria-current="page"] {
+      background: #29374a;
+      border-inline-start-color: #7eb8ff;
+      color: #fff;
+      font-weight: 600;
+    }
+    .site-nav a:focus-visible, .skip-link:focus-visible {
+      outline: 2px solid #a8d0ff;
+      outline-offset: 2px;
+    }
+    .skip-link {
+      position: absolute;
+      inset-inline-start: 1rem;
+      top: 0.5rem;
+      transform: translateY(-200%);
+      z-index: 1;
+    }
+    .skip-link:focus { transform: none; background: #202020; padding: 0.5rem; }
+    .site-main { min-width: 0; overflow-wrap: anywhere; }
+    .site-main > h1:first-child { margin-top: 0; }
+    @media (max-width: 760px) {
+      .site-shell { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; padding: 1rem; }
+      .site-nav { position: static; }
+      .site-nav ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.2rem; }
+      .site-nav li + li { margin-top: 0; }
+      .site-nav a { overflow-wrap: anywhere; }
+    }
+    @media (max-height: 28rem) {
+      .site-nav { position: static; }
+    }
+    a { color: #7eb8ff; }
+    a:hover { color: #a8d0ff; }
+    h1, h2, h3, h4, h5, h6 { color: #f0f0f0; margin-top: 1.5em; }
+    code, pre {
+      background-color: #2a2a2a;
+      color: #e4e4e4;
+      padding: 0.2em 0.4em;
+      border-radius: 3px;
+    }
+    pre { padding: 1em; overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; margin: 1em 0; }
+    th, td { border: 1px solid #444; padding: 0.5em; text-align: left; }
+    th { background-color: #2a2a2a; }
+    img { max-width: 100%; }
+    hr { border-color: #444; }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <div class="site-shell">
+    {% assign current_url = page.url %}
+    {% if current_url == '/index.html' %}{% assign current_url = '/' %}{% endif %}
+    <nav class="site-nav" aria-label="Documentation">
+      <p>Documentation</p>
+      <ul>
+        <li><a href="{{ '/' | relative_url }}"{% if current_url == '/' %} aria-current="page"{% endif %}>Home</a></li>
+        {% for doc in site.data.navigation %}
+        <li><a href="{{ doc.url | relative_url }}"{% if current_url == doc.url %} aria-current="page"{% endif %}>{{ doc.title | escape }}</a></li>
+        {% endfor %}
+      </ul>
+    </nav>
+    <main class="site-main" id="main-content" tabindex="-1">
+      {{ content }}
+    </main>
+  </div>
+</body>
+</html>
