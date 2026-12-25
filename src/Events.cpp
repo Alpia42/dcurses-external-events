@@ -339,10 +339,12 @@ namespace DCURSES {
 
     bool DoLewdMarkEvent(std::string containerName, double multiplier) {
         if (!CheckLewdMarksInstalled()) {
+            log::trace("Mark event skipped: Lewd Marks are not available.");
             return false;
         }
         auto player = RE::PlayerCharacter::GetSingleton();
         if (GetLewdMark() != MARK::TAT_NONE) {
+            log::trace("Mark event skipped: player already has mark {}.", GetMarkAsString(GetLewdMark()));
             return false;
         }
 
@@ -387,12 +389,15 @@ namespace DCURSES {
 
         auto pair = Util::VectorSelectWeighted(marks);
         if (!pair.has_value()) {
+            log::trace("Mark event skipped: no eligible mark has a positive weight (Sex Enabled: {}).", settings->sexEnabled);
             return false;
         }
         auto mark = pair.value().first();
 
-        AddLewdMark(mark);
-        SetMarkToDefaultSettings(mark, multiplier);
+        const auto added = AddLewdMark(mark, multiplier);
+        if (mark != MARK::TAT_ALLURE || !added) {
+            SetMarkToDefaultSettings(mark, multiplier);
+        }
 
         if (settings->eventVisualEffects) {
             ScriptingManager().PlaySummonVFX(player);

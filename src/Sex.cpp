@@ -630,8 +630,23 @@ namespace DCURSES {
 	}
 
 	void P_SexEnded(RE::StaticFunctionTag*, RE::BSTArray<RE::Actor*> actors) {
+		// Credit Allure exactly once per valid player/partner completion,
+		// before the suspension guard for every active gameplay consequence.
+		auto player = RE::PlayerCharacter::GetSingleton();
+		bool hasPlayer = false;
+		bool hasPartner = false;
+		for (auto actor : actors) {
+			if (actor && actor == player) hasPlayer = true;
+			else if (actor) hasPartner = true;
+		}
+		if (hasPlayer && hasPartner) {
+			CreditAllureCompletion();
+		}
+		else if (GetLewdMark() == MARK::TAT_ALLURE) {
+			log::trace("Allure credit skipped: completion missing player or partner");
+		}
 		if (IsModDisabled()) {
-			log::trace("Sex ended skipped, mod is disabled.");
+			log::trace("Sex ended skipped, mod is disabled (active consequences only).");
 			return;
 		}
 		for (auto actor : actors) {

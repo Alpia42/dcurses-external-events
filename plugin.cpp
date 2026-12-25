@@ -92,10 +92,7 @@ namespace DCURSES {
 
         //log::trace("last settings: {}", std::string(std::format("{:%H%M%S}", lastSettingsEditTime)));
 
-        if (IsModDisabled()) {
-            //log::trace("Event timer skipped, mod is disabled.");
-            return;
-        }
+        const bool suspended = IsModDisabled();
 
         if (!RE::UI::GetSingleton() || RE::UI::GetSingleton()->GameIsPaused()) {
             //log::trace("Event timer skipped, game is paused.");
@@ -107,7 +104,7 @@ namespace DCURSES {
         std::vector<std::string> menu_names = Util::split("InventoryMenu,Console,Dialogue Menu,MessageBoxMenu,MagicMenu,Loading Menu,TweenMenu,BarterMenu,GiftMenu,MapMenu,Lockpicking Menu,StatsMenu,ContainerMenu,Sleep/Wait Menu,LevelUp Menu,Journal Menu,Book Menu,FavoritesMenu,RaceSex Menu,Crafting Menu,Training Menu,Tutorial Menu", ",");
         for (auto menu : menu_names) {
             if (RE::UI::GetSingleton()->IsMenuOpen(menu)) {
-                if (menu != "Crafting Menu" && menu != "Dialogue Menu") {
+                if (!suspended && menu != "Crafting Menu" && menu != "Dialogue Menu") {
                     log::info("Event timer skipped, menu open: {}", menu);
                 }
                 isInNonPausedMenu = true;
@@ -128,6 +125,16 @@ namespace DCURSES {
         bool inSexLab = player->IsInFaction(SexlabAnimatingFaction);
         bool inZadAnimating = player->IsInFaction(ZadAnimatingFaction);
         bool inContraption = player->IsInFaction(zadcNGInContraptionFaction);
+
+        if (suspended) {
+            // Only refresh/finish an already earned Allure counter.
+            // No NPC influence, events, other counters or timer progression.
+            if (!inSexLab && !inZadAnimating && !inContraption &&
+                !isInNonPausedMenu && !ActorIsInSceneOrDowned(player)) {
+                TatsUpdateAllureProgress();
+            }
+            return;
+        }
 
         if (inSexLab) {
             Serialized::GetCounters()->clock_lastSex = 0;

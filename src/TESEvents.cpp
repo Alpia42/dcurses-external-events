@@ -415,7 +415,7 @@ namespace DCURSES {
                 }
                 else if (arg == "mark") {
                     if (!DoLewdMarkEvent("")) {
-                        log::warn("Unable to run Mark event, player already has mark.");
+                        log::warn("Unable to run Mark event; see preceding trace for reason.");
                     }
                 }
                 else if (arg.empty()) {
@@ -483,15 +483,22 @@ namespace DCURSES {
                     RemoveLewdMark();
                     if (mark != MARK::TAT_NONE) {
                         const auto added = AddLewdMark(mark);
-                        SetMarkToDefaultSettings(mark);
+                        if (mark != MARK::TAT_ALLURE || !added) {
+                            SetMarkToDefaultSettings(mark);
+                        }
                         if (added) SendCurseModEvent("LewdMark", "", player, GetMarkAsString(mark));
                     }
                 }
 
                 if (numArg > 0 && assign != nullptr) {
                     log::info("Updating lewd mark to {} ({})", strArg, numArg);
-                    *assign = numArg;
-                    SetEffectMagnitude(effect, static_cast<float>(numArg));
+                    if (mark == MARK::TAT_ALLURE) {
+                        SetAllureCounterOverride(numArg);
+                    }
+                    else {
+                        *assign = numArg;
+                        SetEffectMagnitude(effect, static_cast<float>(numArg));
+                    }
                 }
                 else {
                     log::info("Updating lewd mark to {}", strArg);

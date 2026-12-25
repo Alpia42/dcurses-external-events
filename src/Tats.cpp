@@ -2,6 +2,8 @@
 #include <mutex>
 #include <atomic>
 #include <chrono>
+#include <optional>
+#include <exception>
 
 #pragma warning(default : 4062)
 
@@ -24,6 +26,51 @@ namespace DCURSES {
 	namespace {
 		std::atomic<bool> lewdMarksDetected{false};
 		std::atomic<bool> resetLewdMarkPolling{true};
+		// Serialize the Allure credit and mark lifecycle paths. Do not hold this
+		// across SlaveTats calls or Papyrus notifications.
+		std::recursive_mutex markStateMutex;
+
+		int32_t& AllureCounter() {
+			return Serialized::GetLewdMarkCounters()->allureCounter;
+		}
+
+		void InitializeAllureCounter(double rand, double multiplier) {
+			AllureCounter() = static_cast<int32_t>(Settings::GetSingleton()->LMAllureSex * rand * multiplier);
+			log::info("Allure counter initialized: {}", AllureCounter());
+		}
+
+		uint32_t MarkEffect(MARK mark) {
+			switch (mark) {
+			case MARK::TAT_ALLURE: return ALLURE_EFFECT;
+			case MARK::TAT_HEAT: return HEAT_EFFECT;
+			case MARK::TAT_BONDAGE: return BONDAGE_EFFECT;
+			case MARK::TAT_NUDITY: return NUDITY_EFFECT;
+			case MARK::TAT_HEALSLUT: return HEALSLUT_EFFECT;
+			case MARK::TAT_PAINSLUT: return PAINSLUT_EFFECT;
+			case MARK::TAT_BRANDING: return BRANDING_EFFECT;
+			default: return 0;
+			}
+		}
+
+		// Caller holds markStateMutex. Visual tattoo state is deliberately independent.
+		MARK ClearMarkState() {
+			auto counters = Serialized::GetLewdMarkCounters();
+			const auto mark = static_cast<MARK>(counters->currentMark);
+			counters->currentMark = 0;
+			switch (mark) {
+			case MARK::TAT_ALLURE: counters->allureCounter = INT32_MIN; break;
+			case MARK::TAT_HEAT: counters->heatCounter = INT32_MIN; break;
+			case MARK::TAT_BONDAGE: counters->bondageCounter = INT32_MIN; break;
+			case MARK::TAT_NUDITY: counters->nudityCounter = INT32_MIN; break;
+			case MARK::TAT_HEALSLUT: counters->healslutCounter = INT32_MIN; break;
+			case MARK::TAT_PAINSLUT: counters->painslutCounter = INT32_MIN; break;
+			default: break;
+			}
+			if (const auto effect = MarkEffect(mark)) {
+				SetEffectVisible(effect, false);
+			}
+			return mark;
+		}
 
 		// Use indexed area/section lookups without changing the caller's template.
 		// True means query failure, matching the SlaveTats API convention.
@@ -116,6 +163,7 @@ namespace DCURSES {
 		return true;
 	}
 	MARK GetLewdMark() {
+		const std::scoped_lock lock(markStateMutex);
 		return static_cast<MARK>(Serialized::GetLewdMarkCounters()->currentMark);
 	}
 	void CreditNudityDialogue() {
@@ -152,6 +200,7 @@ namespace DCURSES {
 		return 0;
 	}
 	void SetMarkToDefaultSettings(MARK mark, double multiplier) {
+		const std::scoped_lock lock(markStateMutex);
 		auto settings = Settings::GetSingleton();
 		auto lewdMarkCounters = Serialized::GetLewdMarkCounters();
 
@@ -159,7 +208,7 @@ namespace DCURSES {
 		log::trace("Rand: {}", rand);
 		switch (mark) {
 		case MARK::TAT_ALLURE:
-			lewdMarkCounters->allureCounter = static_cast<int32_t>(settings->LMAllureSex * rand * multiplier);
+			InitializeAllureCounter(rand, multiplier);
 			SetEffectMagnitude(ALLURE_EFFECT, static_cast<float>(lewdMarkCounters->allureCounter));
 			break;
 		case MARK::TAT_HEAT:
@@ -307,38 +356,72 @@ namespace DCURSES {
 		JValue::cleanPool("DCURSES-_AddLewdMarkMain");
 		return true;
 	}
-	int32_t GetLewdMarkApplied() {
+	// A failed query is not an absent tattoo. Reconcile both main and glow
+	// layers, including a partial removal left by a failed synchronization.
+	std::optional<int32_t> GetLewdMarkApplied(const char* section) {
 		static std::mutex poolMutex;
 		const std::scoped_lock poolLock(poolMutex);
-		if (!slavetats_ng::iface) return 0;
-		if (!jcontainers::JCWrapper::GetSingleton()->IsInitialized()) return 0;
+		if (!slavetats_ng::iface) return std::nullopt;
+		if (!jcontainers::JCWrapper::GetSingleton()->IsInitialized()) return std::nullopt;
 
 		auto actor = RE::PlayerCharacter::GetSingleton();
-
+		if (!actor) return std::nullopt;
 		using namespace jcontainers;
 
 		int a_template = JValue::addToPool(JMap::object(), "DCURSES-GetLewdMarkApplied");
 		int matches = JValue::addToPool(JArray::object(), "DCURSES-GetLewdMarkApplied");
-
-		JMap::setStr(a_template, "section", "LewdMarks");
-
+		JMap::setStr(a_template, "section", section);
 		JArray::clear(matches);
 
 		if (slavetats_ng::query_applied_tattoos(actor, a_template, matches)) {
 			JValue::cleanPool("DCURSES-GetLewdMarkApplied");
-			return 0;
+			return std::nullopt;
 		}
-
 		if (JArray::count(matches) > 0) {
 			const std::string name = JMap::getStr(JArray::getObj(matches, 0), "name").c_str();
 			JValue::cleanPool("DCURSES-GetLewdMarkApplied");
-			return std::stoi(name);
+			try {
+				return std::stoi(name);
+			}
+			catch (const std::exception&) {
+				log::warn("Invalid mark tattoo name '{}' in {}", name, section);
+				return std::nullopt;
+			}
 		}
-
 		JValue::cleanPool("DCURSES-GetLewdMarkApplied");
 		return 0;
 	}
-	bool AddLewdMark(MARK mark) {
+
+	bool RemoveMarkTattooLayer(const char* section, int32_t index) {
+		if (index <= 0) return true;
+		if (!slavetats_ng::iface || !jcontainers::JCWrapper::GetSingleton()->IsInitialized()) return false;
+		auto actor = RE::PlayerCharacter::GetSingleton();
+		if (!actor) return false;
+		return !slavetats_ng::simple_remove_tattoo(actor, section, fmt::format("{:03}", index), true);
+	}
+
+	void FinishMarkRemoval(MARK mark) {
+		if (mark == MARK::TAT_NONE || GetLewdMark() == mark) return;
+		// The mark's own perk, unlike its visual tattoo layers, can be removed
+		// without SlaveTats/JContainers.
+		if (mark == MARK::TAT_HEALSLUT && GetLewdMark() != MARK::TAT_HEALSLUT) {
+			auto player = RE::PlayerCharacter::GetSingleton();
+			auto perk = StaticDataHolder::GetSingleton()->LookupForm<RE::BGSPerk>(HEALSLUT_PERK, "Devious Curses.esp");
+			if (player && perk && player->HasPerk(perk)) {
+				player->RemovePerk(perk);
+			}
+		}
+		// Do not make removal of gameplay state depend on either tattoo layer.
+		const auto index = static_cast<int32_t>(mark);
+		const bool mainRemoved = RemoveMarkTattooLayer("LewdMarks", index);
+		const bool glowRemoved = RemoveMarkTattooLayer("LewdMarks-glow", index);
+		if (!mainRemoved || !glowRemoved) {
+			log::warn("Mark {} gameplay state cleared; visual removal pending (main {}, glow {})", GetMarkAsString(mark), mainRemoved, glowRemoved);
+		}
+		resetLewdMarkPolling.store(true);
+	}
+
+	bool AddLewdMark(MARK mark, double allureMultiplier) {
 		if (!slavetats_ng::iface) return false;
 		if (!jcontainers::JCWrapper::GetSingleton()->IsInitialized()) return false;
 		if (!CheckLewdMarksInstalled()) return false;
@@ -349,27 +432,35 @@ namespace DCURSES {
 		auto glowColor = Util::ColorScale(base_color, 0.9);
 
 		if (_AddLewdMarkGlow(index, glowColor, glowColor) && _AddLewdMarkMain(index, base_color, glowColor)) {
+			const std::scoped_lock lock(markStateMutex);
+			// Publish an Allure mark with its counter already initialized, so an
+			// immediately arriving completion cannot be lost to a later reset.
+			if (mark == MARK::TAT_ALLURE) {
+				InitializeAllureCounter(Util::random(0.8, 1.2), allureMultiplier);
+				SetEffectMagnitude(ALLURE_EFFECT, static_cast<float>(AllureCounter()));
+			}
 			Serialized::GetLewdMarkCounters()->currentMark = index;
 			return true;
 		}
 		return false;
 
 	}
-	void RemoveLewdMark(int32_t index) {
-		if (!slavetats_ng::iface) return;
-		if (!jcontainers::JCWrapper::GetSingleton()->IsInitialized()) return;
-		if (!CheckLewdMarksInstalled()) return;
-
-		auto actor = RE::PlayerCharacter::GetSingleton();
-
-		if (index == -1) {
-			index = static_cast<int32_t>(GetLewdMark());
+	void RemoveLewdMark() {
+		MARK oldMark;
+		{
+			const std::scoped_lock lock(markStateMutex);
+			oldMark = ClearMarkState();
 		}
+		FinishMarkRemoval(oldMark);
+	}
 
-		Serialized::GetLewdMarkCounters()->currentMark = 0;
-
-		slavetats_ng::simple_remove_tattoo(actor, "LewdMarks", fmt::format("{:03}", index), true);
-		slavetats_ng::simple_remove_tattoo(actor, "LewdMarks-glow", fmt::format("{:03}", index), true);
+	// The override is existing debug behavior, but the Allure counter may now
+	// also receive a completion callback while the mod is suspended.
+	void SetAllureCounterOverride(int32_t remaining) {
+		const std::scoped_lock lock(markStateMutex);
+		AllureCounter() = remaining;
+		SetEffectMagnitude(ALLURE_EFFECT, static_cast<float>(remaining));
+		log::info("Allure counter overridden: {}", remaining);
 	}
 	void RemoveAllTattoos(RE::Actor* actor) {
 		static std::mutex poolMutex;
@@ -492,11 +583,48 @@ namespace DCURSES {
 			healslutSpellBuffer = *spellEvent;
 		}
 	}
+	// Passive credit only; the scene callback does not change any actors,
+	// equipment, or visuals. The existing update loop handles display/removal.
+	void CreditAllureCompletion() {
+		const std::scoped_lock lock(markStateMutex);
+		if (GetLewdMark() != MARK::TAT_ALLURE) return;
+		if (AllureCounter() == INT32_MIN) {
+			InitializeAllureCounter(Util::random(0.8, 1.2), 1.0);
+		}
+		if (AllureCounter() > 0) {
+			const auto previous = AllureCounter();
+			--AllureCounter();
+			log::info("Allure counter: {} -> {}", previous, AllureCounter());
+		}
+	}
+
+	bool TatsUpdateAllureProgress() {
+		MARK completed = MARK::TAT_NONE;
+		{
+			const std::scoped_lock lock(markStateMutex);
+			if (GetLewdMark() != MARK::TAT_ALLURE) return false;
+			if (AllureCounter() == INT32_MIN) {
+				InitializeAllureCounter(Util::random(0.8, 1.2), 1.0);
+			}
+			if (AllureCounter() <= 0) {
+				completed = ClearMarkState();
+			}
+			else {
+				SetEffectVisible(ALLURE_EFFECT);
+				SetEffectMagnitude(ALLURE_EFFECT, static_cast<float>(AllureCounter()));
+			}
+		}
+		if (completed != MARK::TAT_NONE) {
+			log::info("Allure counter completed");
+			FinishMarkRemoval(completed);
+			PlayerMessage(Translator(Translation::MarkAllureRemove), Settings::GetSingleton()->surpriseMode);
+			return true;
+		}
+		return false;
+	}
+
 	void TatsOnSexEnd(RE::Actor* actor) {
 		auto mark = GetLewdMark();
-		if (Serialized::GetLewdMarkCounters()->allureCounter > 0) {
-			Serialized::GetLewdMarkCounters()->allureCounter -= 1;
-		}
 		if (mark == MARK::TAT_HEALSLUT && actor->IsPlayerTeammate() && !actor->IsCommandedActor()) {
 			log::trace("Casting healslut reward spell");
 			auto player = RE::PlayerCharacter::GetSingleton();
@@ -556,21 +684,33 @@ namespace DCURSES {
 			verifyCorrection = false;
 			lastCheckedMark = mark;
 			nextReconciliation = PollClock::now() + std::chrono::seconds(15);
-			auto applied = GetLewdMarkApplied();
-
-			if (applied != index) {
-				// Verify once on the next eligible update; persistent failures use the normal interval.
-				verifyCorrection = !isVerification;
-				log::trace("Resolving mark discrepancy, expected {}, had {}", index, applied);
-				if (mark == MARK::TAT_NONE) {
-					RemoveLewdMark(applied);
-				}
-				else if (applied > 0) {
-					RemoveLewdMark(applied);
-					AddLewdMark(mark);
-				}
-				else {
-					AddLewdMark(mark);
+			const auto applied = GetLewdMarkApplied("LewdMarks");
+			const auto glow = GetLewdMarkApplied("LewdMarks-glow");
+			if (!applied || !glow) {
+				log::trace("Unable to query mark visuals; will retry");
+			}
+			else if (*applied != index || *glow != index) {
+				// Check current state again before correcting either layer.
+				if (GetLewdMark() == mark) {
+					verifyCorrection = !isVerification;
+					log::trace("Resolving mark discrepancy, expected {}, main {}, glow {}", index, *applied, *glow);
+					const auto color = GetColorForMark(mark);
+					const auto glowColor = Util::ColorScale(color, 0.9);
+					bool addedGlow = false;
+					bool addedMain = false;
+					// Preserve the original glow-before-main order. The main helper
+					// synchronizes both; a glow-only retry needs its own sync.
+					if (*glow != index && RemoveMarkTattooLayer("LewdMarks-glow", *glow) && index > 0) {
+						addedGlow = _AddLewdMarkGlow(index, glowColor, glowColor);
+					}
+					if (*applied != index && RemoveMarkTattooLayer("LewdMarks", *applied) && index > 0) {
+						addedMain = _AddLewdMarkMain(index, color, glowColor);
+					}
+					if (addedGlow && !addedMain) {
+						if (slavetats_ng::synchronize_tattoos(RE::PlayerCharacter::GetSingleton(), true)) {
+							log::warn("Unable to synchronize recovered mark glow");
+						}
+					}
 				}
 			}
 		}
@@ -628,20 +768,16 @@ namespace DCURSES {
 				return;
 			}
 			case (MARK::TAT_ALLURE): {
-				if (lewdMarkCounters->allureCounter <= 0) {
-					lewdMarkCounters->allureCounter = INT32_MIN;
-					RemoveLewdMark();
-					PlayerMessage(Translator(Translation::MarkAllureRemove), Settings::GetSingleton()->surpriseMode);
+				if (TatsUpdateAllureProgress() || GetLewdMark() != MARK::TAT_ALLURE) {
 					return;
 				}
-				if (lewdMarkCounters->allureCounter == INT32_MIN) {
-					SetMarkToDefaultSettings(MARK::TAT_ALLURE);
-				}
-
-				SetEffectMagnitude(ALLURE_EFFECT, static_cast<float>(lewdMarkCounters->allureCounter));
 				break;
 			}
 			case (MARK::TAT_BONDAGE): {
+				if (lewdMarkCounters->bondageCounter == INT32_MIN) {
+					SetMarkToDefaultSettings(MARK::TAT_BONDAGE);
+				}
+
 				if (lewdMarkCounters->bondageCounter <= 0) {
 					lewdMarkCounters->bondageCounter = INT32_MIN;
 					RemoveLewdMark();
@@ -649,15 +785,15 @@ namespace DCURSES {
 					return;
 				}
 
-				if (lewdMarkCounters->bondageCounter == INT32_MIN) {
-					SetMarkToDefaultSettings(MARK::TAT_BONDAGE);
-				}
-
 				SetEffectMagnitude(BONDAGE_EFFECT, static_cast<float>(lewdMarkCounters->bondageCounter));
 
 				break;
 			}
 			case (MARK::TAT_HEALSLUT): {
+				if (lewdMarkCounters->healslutCounter == INT32_MIN) {
+					SetMarkToDefaultSettings(MARK::TAT_HEALSLUT);
+				}
+
 				if (lewdMarkCounters->healslutCounter <= 0) {
 					lewdMarkCounters->healslutCounter = INT32_MIN;
 					RemoveLewdMark();
@@ -665,15 +801,15 @@ namespace DCURSES {
 					return;
 				}
 
-				if (lewdMarkCounters->healslutCounter == INT32_MIN) {
-					SetMarkToDefaultSettings(MARK::TAT_HEALSLUT);
-				}
-
 				SetEffectMagnitude(HEALSLUT_EFFECT, static_cast<float>(lewdMarkCounters->healslutCounter));
 
 				break;
 			}
 			case (MARK::TAT_HEAT): {
+				if (lewdMarkCounters->heatCounter == INT32_MIN) {
+					SetMarkToDefaultSettings(MARK::TAT_HEAT);
+				}
+
 				if (lewdMarkCounters->heatCounter <= 0) {
 					lewdMarkCounters->heatCounter = INT32_MIN;
 					RemoveLewdMark();
@@ -681,15 +817,15 @@ namespace DCURSES {
 					return;
 				}
 
-				if (lewdMarkCounters->heatCounter == INT32_MIN) {
-					SetMarkToDefaultSettings(MARK::TAT_HEAT);
-				}
-
 				SetEffectMagnitude(HEAT_EFFECT, static_cast<float>(lewdMarkCounters->heatCounter));
 
 				break;
 			}
 			case (MARK::TAT_NUDITY): {
+				if (lewdMarkCounters->nudityCounter == INT32_MIN) {
+					SetMarkToDefaultSettings(MARK::TAT_NUDITY);
+				}
+
 				if (lewdMarkCounters->nudityCounter <= 0) {
 					lewdMarkCounters->nudityCounter = INT32_MIN;
 					RemoveLewdMark();
@@ -697,24 +833,20 @@ namespace DCURSES {
 					return;
 				}
 
-				if (lewdMarkCounters->nudityCounter == INT32_MIN) {
-					SetMarkToDefaultSettings(MARK::TAT_NUDITY);
-				}
-
 				SetEffectMagnitude(NUDITY_EFFECT, static_cast<float>(lewdMarkCounters->nudityCounter));
 
 				break;
 			}
 			case (MARK::TAT_PAINSLUT): {
+				if (lewdMarkCounters->painslutCounter == INT32_MIN) {
+					SetMarkToDefaultSettings(MARK::TAT_PAINSLUT);
+				}
+
 				if (lewdMarkCounters->painslutCounter <= 0) {
 					lewdMarkCounters->painslutCounter = INT32_MIN;
 					RemoveLewdMark();
 					PlayerMessage(Translator(Translation::MarkPainslutRemove), Settings::GetSingleton()->surpriseMode);
 					return;
-				}
-
-				if (lewdMarkCounters->painslutCounter == INT32_MIN) {
-					SetMarkToDefaultSettings(MARK::TAT_PAINSLUT);
 				}
 
 				SetEffectMagnitude(PAINSLUT_EFFECT, static_cast<float>(lewdMarkCounters->painslutCounter));

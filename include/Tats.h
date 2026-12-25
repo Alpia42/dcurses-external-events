@@ -29,11 +29,10 @@ namespace DCURSES {
 
 	bool _AddLewdMarkMain(int index, int32_t color, int32_t glow);
 
-	int32_t GetLewdMarkApplied();
+	bool AddLewdMark(MARK mark, double allureMultiplier = 1.0);
 
-	bool AddLewdMark(MARK mark);
-
-	void RemoveLewdMark(int32_t index = -1);
+	void RemoveLewdMark();
+	void SetAllureCounterOverride(int32_t remaining);
 
 	void RemoveAllTattoos(RE::Actor* actor);
 
@@ -43,6 +42,8 @@ namespace DCURSES {
 
 	void TatsOnSpellCast(const RE::TESSpellCastEvent* spellEvent);
 
+	void CreditAllureCompletion();
+	bool TatsUpdateAllureProgress();
 	void TatsOnSexEnd(RE::Actor* actor);
 
 	bool DoTattooEvent(RE::Actor*, std::string, int, bool);

@@ -23,7 +23,7 @@ with open(r"Version.txt", "w") as f:
 
 #MCM CODEGEN
 
-def FullMCMFileGeneration(header_filename, source_filename, output_filename, translations_filename, Head, extra_pages=None, output_newline=None):
+def FullMCMFileGeneration(header_filename, source_filename, output_filename, translations_filename, Head, extra_pages=None, output_newline=None, debug_ui=False):
 
 	settings_h_raw = open(header_filename, "r").read()
 	settings = settings_h_raw.split("//MCM_START")[1].split("//MCM_END")[0]
@@ -228,6 +228,16 @@ def FullMCMFileGeneration(header_filename, source_filename, output_filename, tra
 
 		page_data.append([page_key, page_lines])
 
+	# Native, non-settings Debug controls belong to Misc. The locked view gets
+	# recovery only, rather than unlocking the rest of the MCM.
+	if debug_ui:
+		for page in page_data:
+			if page[0] == "$DCURSES_PAGE_Misc":
+				i = next(i for i, line in enumerate(page[1]) if line.startswith("setDebugKeyOID = "))
+				page[1].insert(i + 1, "DrawDebugControls(False)")
+			elif page[0] == "$DCURSES_PAGE_LOCKED":
+				page[1].append("DrawDebugControls(True)")
+
 	# Hand-written pages (not driven by Settings.h). They go before the LOCKED page so
 	# their Pages[] index stays inside the array that Initialize() allocates.
 	if extra_pages:
@@ -292,6 +302,10 @@ def FullMCMFileGeneration(header_filename, source_filename, output_filename, tra
 		UpdateSKSE()
 	EndEvent
 	"""
+
+	if debug_ui:
+		ConfigInit = ConfigInit.replace("\n\t\tOnMCMOpened()", "\n\t\tResetDebugControls()\n\t\tOnMCMOpened()")
+		ConfigClose = ConfigClose.replace("\n\t\tUpdateSKSE()", "\n\t\tUpdateSKSE()\n\t\tRunQueuedDebugAction()")
 
 	Defs = ""
 
@@ -632,8 +646,326 @@ EndEvent
 
 Event OnGameReload()
 	Parent.OnGameReload()
+	ResetDebugControls()
 	SendModEvent("DCurses_RequestEvents", "refresh")
 EndEvent
+
+
+; Native SkyUI recovery/admin UI (no UIExtensions dependency).
+Int DebugCategory = 0
+Int DebugAction = 0
+String DebugThemeInput = ""
+Int DebugCountInput = 0
+Int DebugMarkOverride = 0
+Bool DebugLocked = False
+String DebugPendingEvent = ""
+String DebugPendingArg = ""
+Int DebugPendingNumber = 0
+Bool DebugPendingRecovery = False
+Int DebugSession = 0
+
+Function ResetDebugControls()
+	DebugSession += 1
+	DebugCategory = 0
+	DebugAction = 0
+	DebugThemeInput = ""
+	DebugCountInput = 0
+	DebugMarkOverride = 0
+	DebugLocked = False
+	ClearQueuedDebugAction()
+EndFunction
+
+Function ClearQueuedDebugAction()
+	DebugPendingEvent = ""
+	DebugPendingArg = ""
+	DebugPendingNumber = 0
+	DebugPendingRecovery = False
+EndFunction
+
+String[] Function DebugCategoryNames()
+	String[] names = new String[4]
+	names[0] = "Curses"
+	names[1] = "Marks"
+	names[2] = "Oppressive Devices"
+	names[3] = "Cleanup"
+	Return names
+EndFunction
+
+String[] Function DebugActionNames()
+	String[] names
+	If DebugCategory == 0
+		names = new String[6]
+		names[0] = "Trigger Random Curse"
+		names[1] = "Bondage Curse"
+		names[2] = "Trigger Oppressive Curse"
+		names[3] = "Trigger Contraption Curse"
+		names[4] = "Trigger Tattoo Curse"
+		names[5] = "Trigger Mark Curse"
+	ElseIf DebugCategory == 1
+		names = new String[9]
+		names[0] = "Add Random Mark"
+		names[1] = "Remove Mark"
+		names[2] = "Set Heat Mark"
+		names[3] = "Set Allure Mark"
+		names[4] = "Set Bondage Mark"
+		names[5] = "Set Branding Mark"
+		names[6] = "Set Healslut Mark"
+		names[7] = "Set Nudity Mark"
+		names[8] = "Set Painslut Mark"
+	ElseIf DebugCategory == 2
+		names = new String[7]
+		names[0] = "Add Random Device"
+		names[1] = "Remove All Oppressive Devices"
+		names[2] = "Equip Summoner Collar"
+		names[3] = "Equip Dwarven Cuirass"
+		names[4] = "Equip Living Latex"
+		names[5] = "Equip Madness Plug"
+		names[6] = "Equip Nocturnal Piercing"
+	Else
+		names = new String[3]
+		names[0] = "Remove Mark"
+		names[1] = "Remove All Oppressive Devices"
+		names[2] = "Remove All Basic"
+	EndIf
+	Return names
+EndFunction
+
+Function DrawDebugControls(Bool locked)
+	DebugLocked = locked
+	If locked && DebugCategory != 3
+		DebugCategory = 3
+		DebugAction = 0
+	EndIf
+	AddHeaderOption("Debug")
+	Int flags = OPTION_FLAG_NONE
+	If DebugPendingEvent != ""
+		flags = OPTION_FLAG_DISABLED
+	EndIf
+	String[] categories = DebugCategoryNames()
+	If !locked
+		AddMenuOptionST("DebugCategoryST", "Category", categories[DebugCategory], flags)
+	EndIf
+	String[] actions = DebugActionNames()
+	If DebugAction < 0 || DebugAction >= actions.Length
+		DebugAction = 0
+	EndIf
+	AddMenuOptionST("DebugActionST", "Action", actions[DebugAction], flags)
+	If DebugCategory == 0 && DebugAction == 1
+		AddInputOptionST("DebugThemeST", "Theme", DebugThemeInput, flags)
+		AddInputOptionST("DebugCountST", "Count (0 = default)", DebugCountInput as String, flags)
+	ElseIf DebugCategory == 1 && DebugAction >= 2 && DebugAction != 5
+		AddInputOptionST("DebugOverrideST", "Number override (0 = default)", DebugMarkOverride as String, flags)
+	EndIf
+	If DebugPendingEvent == ""
+		AddTextOptionST("DebugExecuteST", "Execute", "Select")
+	Else
+		AddTextOptionST("DebugExecuteST", "Cancel queued action", "Close MCM to run")
+	EndIf
+EndFunction
+
+State DebugCategoryST
+	Event OnMenuOpenST()
+		SetMenuDialogOptions(DebugCategoryNames())
+		SetMenuDialogStartIndex(DebugCategory)
+		SetMenuDialogDefaultIndex(0)
+	EndEvent
+	Event OnMenuAcceptST(Int index)
+		If !DebugLocked && DebugPendingEvent == "" && index >= 0 && index < 4
+			DebugCategory = index
+			DebugAction = 0
+			ForcePageReset()
+		EndIf
+	EndEvent
+EndState
+
+State DebugActionST
+	Event OnMenuOpenST()
+		SetMenuDialogOptions(DebugActionNames())
+		SetMenuDialogStartIndex(DebugAction)
+		SetMenuDialogDefaultIndex(0)
+	EndEvent
+	Event OnMenuAcceptST(Int index)
+		String[] actions = DebugActionNames()
+		If DebugPendingEvent == "" && index >= 0 && index < actions.Length
+			DebugAction = index
+			ForcePageReset()
+		EndIf
+	EndEvent
+EndState
+
+State DebugThemeST
+	Event OnInputOpenST()
+		SetInputDialogStartText(DebugThemeInput)
+	EndEvent
+	Event OnInputAcceptST(String input)
+		DebugThemeInput = input
+		SetInputOptionValueST(DebugThemeInput)
+	EndEvent
+EndState
+
+State DebugCountST
+	Event OnInputOpenST()
+		SetInputDialogStartText(DebugCountInput as String)
+	EndEvent
+	Event OnInputAcceptST(String input)
+		DebugCountInput = input as Int
+		If DebugCountInput < 0
+			DebugCountInput = 0
+		EndIf
+		SetInputOptionValueST(DebugCountInput as String)
+	EndEvent
+EndState
+
+State DebugOverrideST
+	Event OnInputOpenST()
+		SetInputDialogStartText(DebugMarkOverride as String)
+	EndEvent
+	Event OnInputAcceptST(String input)
+		DebugMarkOverride = input as Int
+		If DebugMarkOverride < 0
+			DebugMarkOverride = 0
+		EndIf
+		SetInputOptionValueST(DebugMarkOverride as String)
+	EndEvent
+EndState
+
+State DebugExecuteST
+	Event OnSelectST()
+		If DebugPendingEvent != ""
+			ClearQueuedDebugAction()
+		Else
+			QueueDebugAction()
+		EndIf
+		ForcePageReset()
+	EndEvent
+EndState
+
+Function QueueDebugAction()
+	String eventName = ""
+	String eventArg = ""
+	Int number = 0
+	Bool recovery = False
+	If DebugCategory == 0
+		eventName = "DCurses_DoEvent"
+		If DebugAction == 1
+			eventArg = "Bondage"
+			If DebugThemeInput != ""
+				eventArg = eventArg + "~" + DebugThemeInput
+			EndIf
+			number = DebugCountInput
+		ElseIf DebugAction == 2
+			eventArg = "Oppressive"
+		ElseIf DebugAction == 3
+			eventArg = "Contraption"
+		ElseIf DebugAction == 4
+			eventArg = "Tattoo"
+		ElseIf DebugAction == 5
+			eventArg = "Mark"
+		EndIf
+	ElseIf DebugCategory == 1
+		If DebugAction == 0
+			eventName = "DCurses_DoEvent"
+			eventArg = "Mark"
+		Else
+			eventName = "DCurses_SetLewdMark"
+			number = DebugMarkOverride
+			If DebugAction == 1
+				eventArg = "None"
+				number = 0
+				recovery = True
+			ElseIf DebugAction == 2
+				eventArg = "Heat"
+			ElseIf DebugAction == 3
+				eventArg = "Allure"
+			ElseIf DebugAction == 4
+				eventArg = "Bondage"
+			ElseIf DebugAction == 5
+				eventArg = "Branding"
+				number = 0
+			ElseIf DebugAction == 6
+				eventArg = "Healslut"
+			ElseIf DebugAction == 7
+				eventArg = "Nudity"
+			ElseIf DebugAction == 8
+				eventArg = "Painslut"
+			EndIf
+		EndIf
+	ElseIf DebugCategory == 2
+		If DebugAction == 0
+			eventName = "DCurses_DoEvent"
+			eventArg = "Oppressive"
+		ElseIf DebugAction == 1
+			eventName = "DCurses_RemoveAllOppressive"
+			recovery = True
+		Else
+			eventName = "DCurses_EquipOppressiveDevice"
+			If DebugAction == 2
+				eventArg = "SummonerCollar"
+			ElseIf DebugAction == 3
+				eventArg = "DwarvenCuirass"
+			ElseIf DebugAction == 4
+				eventArg = "LivingLatex"
+			ElseIf DebugAction == 5
+				eventArg = "MadnessPlug"
+			ElseIf DebugAction == 6
+				eventArg = "NocturnalPiercing"
+			EndIf
+		EndIf
+	ElseIf DebugCategory == 3
+		recovery = True
+		If DebugAction == 0
+			eventName = "DCurses_SetLewdMark"
+			eventArg = "None"
+		ElseIf DebugAction == 1
+			eventName = "DCurses_RemoveAllOppressive"
+		ElseIf DebugAction == 2
+			eventName = "DCurses_RemoveAllRestraints"
+		EndIf
+	EndIf
+	If eventName == "" || (DebugLocked && !recovery)
+		Return
+	EndIf
+	If recovery
+		String prompt = "Remove the current mark?"
+		If eventName == "DCurses_RemoveAllOppressive"
+			prompt = "Remove all DCurses oppressive devices?"
+		ElseIf eventName == "DCurses_RemoveAllRestraints"
+			prompt = "Remove all generic DD restraints? This includes devices equipped by other mods."
+		EndIf
+		If !ShowMessage(prompt, True)
+			Return
+		EndIf
+	EndIf
+	DebugPendingEvent = eventName
+	DebugPendingArg = eventArg
+	DebugPendingNumber = number
+	DebugPendingRecovery = recovery
+EndFunction
+
+Function RunQueuedDebugAction()
+	String eventName = DebugPendingEvent
+	String eventArg = DebugPendingArg
+	Int number = DebugPendingNumber
+	Bool recovery = DebugPendingRecovery
+	Int session = DebugSession
+	ClearQueuedDebugAction()
+	If eventName == ""
+		Return
+	EndIf
+	; Do not let a queued non-recovery action circumvent the anti-cheat lock.
+	If !recovery && generalDeviceAntiCheat && DCursesLib.NumDevicesEquipped(Game.GetPlayer()) > 0
+		Return
+	EndIf
+	; MCM may close back to the journal. Wait for live gameplay before dispatch.
+	Utility.Wait(0.1)
+	If session != DebugSession || Utility.IsInMenuMode()
+		Return
+	EndIf
+	If !recovery && generalDeviceAntiCheat && DCursesLib.NumDevicesEquipped(Game.GetPlayer()) > 0
+		Return
+	EndIf
+	SendModEvent(eventName, eventArg, number)
+EndFunction
 
 """
 
@@ -657,7 +989,7 @@ ExternalEventsPage = ["External Events", [
 ]]
 
 # Written to SourceScripts/ with CRLF endings to match the committed script on any OS.
-FullMCMFileGeneration("include/Settings.h", "src/Settings.cpp", "SourceScripts/DCurses_MCM.psc", "translationData/Devious Curses_ENGLISH.txt", Head, extra_pages=[ExternalEventsPage], output_newline="\r\n")
+FullMCMFileGeneration("include/Settings.h", "src/Settings.cpp", "SourceScripts/DCurses_MCM.psc", "translationData/Devious Curses_ENGLISH.txt", Head, extra_pages=[ExternalEventsPage], output_newline="\r\n", debug_ui=True)
 
 
 Head = """;THIS SCRIPT IS AUTO GENERATED
