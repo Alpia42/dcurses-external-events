@@ -32,6 +32,18 @@ The remaining sections describe the outcomes, not additional modifiers to the in
 
 The **Followers** page controls whether compatible followers can also receive generic-device or tattoo curses and their equipment restrictions. Other outcomes do not automatically affect every follower.
 
+### Which generic devices can be selected?
+
+- **Main → Min Restraints / Max Restraints** sets the target number for ordinary bondage events. **Boss Restraints** adds to it for boss chests, and **Boss Heavy Restraints** restricts ordinary heavy-device rolls to boss chests (explicit device count overrides can bypass this last restriction). **Restraints Cap** governs whether a normal curse can trigger, rather than being a hard cap on the final outfit.
+- The **Devices** weights choose among eligible device types, then a random item is selected from the chosen type. A zero weight excludes that type from ordinary weighted selection; a high weight cannot make an empty or incompatible pool selectable. **Corset Weight** and **Belted Corset Weight** are separate. **Hobble Dress Difficulty** divides the hobble-dress weight between relaxed and forced-walk dresses.
+- **Devices → Belt Plugs** can add basic plugs when a belt is selected, independently of the ordinary plug weights. **Free Plugs** means randomly selected plugs do not use up the target device count. **Use Gendered Chastity**, **Use Gendered Plugs** and **Leg Shackles** narrow the kinds of devices available.
+- **Keys → Max Held Keys** also filters the device pool: a single item requiring more keys than this limit is excluded. Zero disables the limit. For example, a device needing four keys cannot be randomly selected with the default limit of three.
+- The mod skips blocked-generic and quest devices, devices requiring nonstandard keys, and keyless devices with 100% lock-access difficulty. Current equipment and already selected devices can block other types through their DD keywords. **Misc → Use Device Themes**, explicit themes and the follower theme/keyword settings can narrow the remaining pool further.
+- The **Unforgiving Devices** page controls whether only UD-compatible devices are accepted and whether ordinary random selection includes UD Abadon devices, sets or miscellaneous devices. The Abadon Plug itself is excluded from the generic pool; its own event uses the Events page.
+- Custom exclusions are read from `Data/SKSE/Plugins/DeviousCursesExclusions.json` (individual device conditions) and `DeviousCursesModExclusions.json` in the same folder (whole plugins). These filters are for generic selection, not a way to disable all special or quest events.
+
+If you want to test a specific device type, use an empty equipment slot, a positive weight for that type, compatible installed devices and an appropriate key limit. The debug Bondage action skips the outer curse lottery, but still uses the generic device selector and its filters.
+
 ## Lewd Marks
 
 Marks are persistent gameplay states with associated tattoos. Their progress is tracked internally in the SKSE co-save and shown as an active magic effect. For counter-based marks, the starting requirement can vary around the MCM value (normally 80–120%, rounded down). Quest interactions can apply their own variation.
@@ -45,6 +57,20 @@ Marks are persistent gameplay states with associated tattoos. Their progress is 
 | Bondage | Increases the chance of a generic-device curse and raises its restraint cap. | Progress is recorded by DCurses when its standard device event selects pieces for the player. It is not a general tracker of every device equipped by other mods. |
 | Nudity | Enforces clothing restrictions, with an optional chest-only mode and additional slot list. | Qualifying dialogue while the player meets the nudity check; gagged dialogue may be excluded by settings. |
 | Painslut | Reacts to hits received by the player. | Defeat qualifying enemies while the player's arousal meets the configured threshold. |
+
+### Which marks can be selected?
+
+**Events → Lewd Mark Weight** determines how often the normal curse lottery chooses a mark event. The individual weights on **Lewd Marks** determine which eligible mark is chosen. A mark cannot be rolled while another is already active. The random selector also requires Lewd Marks to be available through SlaveTats NG and JContainers.
+
+| Mark | Additional selection requirements |
+| --- | --- |
+| Allure and Painslut | **Sex → Enabled** must be on. The separate Random Sex toggle is not checked by mark selection. |
+| Branding | The current tattoo count must be less than half of **Total Tattoos** (integer division). For a total of 12, five tattoos is eligible; six is not. |
+| Heat, Bondage, Nudity and Healslut | No additional mark-specific selection gate beyond their weight and the general requirements. |
+
+A debug **Add Random Mark** skips the outer event weight but still uses the eligible individual mark weights. For example, setting Allure to 500 and every other mark to zero will still fail if Sex → Enabled is off. Directly selecting a named mark bypasses the random selection rules and can replace a current mark.
+
+Turning Sex → Enabled off does not automatically remove an existing Allure mark. DCurses will stop selecting its own encounters, but the mark's periodic NPC arousal effect remains active. Completed encounters from other mods can still credit the counter and remove the mark. If no qualifying encounters occur, use the mark-only debug removal.
 
 The numeric mark counters are not changed by editing the initial requirements after assignment. The initial setting determines a new mark's requirement; the current value is save-local. Completion removes the active mark and its two visual layers, not all of the player's tattoos.
 
@@ -61,6 +87,20 @@ These are the special devices implemented by Devious Curses itself, not the simi
 - **Nocturnal Piercings:** grants a conditional invisibility effect and tracks completed scenes meeting the configured spectator requirement. Participants themselves do not count as spectators. The remaining requirement is shown in Active Effects. Its scripted completion removes the special device and may apply further generic equipment.
 
 Each has its own weight and settings on **Oppressive Devices**. If a special device fails to progress, use the recovery options below rather than deleting its inventory record or forcing removal of its rendered armor in the console.
+
+### Which oppressive devices can be selected?
+
+**Events → Oppressive Curse Weight** controls entry into this event category; the individual weights on **Oppressive Devices** control the choice within it. **Only One** rejects a random oppressive event when any of its special devices is already worn. A failed candidate is removed from the current roll and another eligible weighted candidate can be tried.
+
+| Device | Additional selection requirements |
+| --- | --- |
+| Summoner Collar | **Sex → Enabled** and **Allow Creature Actors** must both be on. An existing non-generic collar prevents selection. |
+| Living Latex | No existing non-generic suit. **Use Open Catsuit** selects the visual/device variant when newly equipped. |
+| Dwarven Cuirass | **Require Location** limits the normal event to Dwemer locations. Protected non-generic suits, heavy restraints, arm/leg cuffs, gloves or boots can block it. **Heavy Restraint** selects the alternative cuirass variant. |
+| Madness Plug | An existing non-generic anal plug blocks it. **Belt Filter** also rejects a non-generic belt or vaginal plug. |
+| Nocturnal Piercings | An existing non-generic vaginal piercing blocks it. The random selection path does not check Sex → Enabled, although ordinary completion requires qualifying encounters. |
+
+These special events can replace eligible generic devices. The corresponding dedicated debug actions and quest interactions may bypass the random weights or location/Only One restrictions, but should not be assumed to override every equipment check.
 
 ## Encounters and consequences
 
@@ -108,7 +148,7 @@ This list covers the quest interactions contained in the base DLL. It does not d
 
 For troubleshooting, the original debug hotkey is on **Misc** and opens the UIExtensions debug menu. It offers **Marks → Remove Mark**, **Oppressive Devices → Remove All Oppressive Devices**, and **Remove All Basic**. The last action removes eligible generic DD restraints regardless of which mod originally equipped them. Use it deliberately. These are separate actions; they do not reset all settings or clear every other mod's quest state.
 
-The MCM also provides native Debug controls on **Misc**. Select a category and action, confirm cleanup when prompted, and close the MCM to execute the queued action. When anti-cheat locks the ordinary settings pages, only recovery actions are available from the locked view. The original hotkey menu remains available independently. **Add Random Mark** uses eligible mark weights: Allure and Painslut are excluded when Sex → Enabled is off, and a zero total means no random mark can be selected. Selecting a specific mark bypasses the random selection rules.
+The MCM also provides native Debug controls on **Misc**. Select a category and action, confirm cleanup when prompted, and close the MCM to execute the queued action. When anti-cheat locks the ordinary settings pages, only recovery actions are available from the locked view. The original hotkey menu remains available independently. See the selection rules above if a random debug action reports no eligible outcome.
 
 Save in a separate slot before using recovery if you want to preserve your current game state. If something fails, report the exact action and symptom, the installed DCurses/DDNG/SexLab versions, `DeviousCurses.log`, `Papyrus.0.log` and `skse64.log`. The usual DLL log already records TRACE-level output; enabling JSON developer debug mode is not required for ordinary reports.
 
